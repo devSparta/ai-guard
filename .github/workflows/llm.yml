@@ -54,7 +54,7 @@ jobs:
         run: |
           docker build -t llm-service ./llm-service
           docker run -d --name llm -p 8090:8090 \
-            -e LLM_PROVIDER=mock -e LLM_SERVICE_TOKEN=ci-token llm-service
+            -e LLM_SERVICE_PROVIDER=mock -e LLM_SERVICE_TOKEN=ci-token llm-service
           for i in $(seq 1 30); do curl -fs localhost:8090/health && break; sleep 1; done
       - name: Go -> llm-service round trip
         working-directory: backend

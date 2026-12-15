@@ -22,7 +22,7 @@ class OpenAICompatProvider(Provider):
 
     def __init__(self, settings: Settings):
         if not settings.llm_api_key:
-            raise RuntimeError("LLM_API_KEY is empty: set it or use LLM_PROVIDER=mock")
+            raise RuntimeError("LLM_API_KEY is empty: set it or use LLM_SERVICE_PROVIDER=mock")
         self._s = settings
         self._client = AsyncOpenAI(
             api_key=settings.llm_api_key,

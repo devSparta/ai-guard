@@ -1,15 +1,27 @@
-"""Настройки llm-service. Всё читается из переменных окружения (.env)."""
+"""Настройки llm-service.
+
+Источники (по убыванию приоритета):
+  1. переменные окружения (в Docker их передаёт docker-compose);
+  2. общий .env в КОРНЕ репозитория (локальный запуск без Docker).
+"""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# llm-service/app/config.py -> parents[2] = корень репозитория.
+# В Docker-образе этого файла нет — тогда настройки берутся только из окружения.
+ROOT_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # extra="ignore": в общем .env есть переменные Go-backend и PostgreSQL — их пропускаем
+    model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
 
-    # mock — без сети, для тестов и CI; openai — любой OpenAI-совместимый API
-    llm_provider: str = "mock"
+    # LLM_SERVICE_PROVIDER: mock — без сети (тесты, CI); openai — любой OpenAI-совместимый API.
+    # Имя отличается от LLM_PROVIDER, потому что LLM_PROVIDER в общем .env принадлежит Go-backend.
+    llm_service_provider: str = "mock"
 
     # Ключ и адрес внешней LLM. Ключ живёт ТОЛЬКО в этом сервисе.
     llm_api_key: str = ""

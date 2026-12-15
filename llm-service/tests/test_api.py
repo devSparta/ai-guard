@@ -11,7 +11,7 @@ from app.providers.openai_compat import OpenAICompatProvider
 
 @pytest.fixture
 def client(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    monkeypatch.setenv("LLM_SERVICE_PROVIDER", "mock")
     monkeypatch.setenv("LLM_SERVICE_TOKEN", "test-token")
     get_settings.cache_clear()
     with TestClient(app) as c:
@@ -69,7 +69,7 @@ def test_validation_error_format(client):
 # ---- OpenAI-совместимый провайдер на фейковом HTTP-сервере (без реального ключа) ----
 
 def _provider_with_transport(handler) -> OpenAICompatProvider:
-    s = Settings(llm_provider="openai", llm_api_key="sk-test", llm_base_url="http://fake/v1",
+    s = Settings(_env_file=None, llm_service_provider="openai", llm_api_key="sk-test", llm_base_url="http://fake/v1",
                  llm_model="test-model", llm_max_retries=0)
     p = OpenAICompatProvider(s)
     p._client = p._client.with_options(http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))

@@ -53,26 +53,29 @@ React ─► Go backend ─► Security Pipeline ─► llm.HTTPProvider ──H
 
 ## Локальный запуск
 
+В проекте **один** файл настроек — `.env` в корне репозитория (в `.gitignore`).
+Его читают и llm-service при локальном запуске, и Docker Compose.
+
 ```bash
+cp .env.example .env    # в корне; заполнить LLM_SERVICE_PROVIDER, LLM_API_KEY, LLM_BASE_URL, LLM_MODEL
+# токен: python -c "import secrets; print(secrets.token_hex(32))"
+
 cd llm-service
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-pytest -q                                    # 7 тестов, без сети
+pytest -q                                    # 7 тестов, без сети (всегда в mock-режиме)
 
-# mock
-LLM_PROVIDER=mock uvicorn app.main:app --port 8090
-
-# реальная модель
-LLM_PROVIDER=openai LLM_API_KEY=sk-... LLM_MODEL=gpt-4o-mini uvicorn app.main:app --port 8090
+uvicorn app.main:app --port 8090             # настройки из корневого .env
 ../infra/scripts/llm_smoke.sh
 ```
+
+Переменная окружения важнее значения из `.env`, поэтому разово можно переопределить:
+`LLM_SERVICE_PROVIDER=mock uvicorn app.main:app --port 8090`.
 
 ## Через Docker Compose
 
 ```bash
-cp .env.example .env        # .env в .gitignore
-# в .env: LLM_SERVICE_PROVIDER=openai, LLM_API_KEY=..., LLM_MODEL=..., LLM_SERVICE_TOKEN=$(openssl rand -hex 32)
-docker compose up --build
+docker compose up --build    # тот же корневой .env
 ```
 
 ## Как Agent использует провайдер (Go)

@@ -1,0 +1,56 @@
+name: ai-guard
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aiguard}
+      POSTGRES_USER: ${POSTGRES_USER:-aiguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aiguard} -d ${POSTGRES_DB:-aiguard}"]
+      interval: 5s
+      retries: 10
+
+  # Единственный сервис, у которого есть LLM_API_KEY.
+  # Порт наружу НЕ публикуется: доступ только из внутренней сети compose.
+  llm-service:
+    build: ./llm-service
+    environment:
+      LLM_PROVIDER: ${LLM_SERVICE_PROVIDER:-mock}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
+      LLM_SERVICE_TOKEN: ${LLM_SERVICE_TOKEN:-}
+    expose:
+      - "8090"
+
+  backend:
+    build: ./backend
+    environment:
+      APP_PORT: 8080
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-aiguard}
+      POSTGRES_USER: ${POSTGRES_USER:-aiguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      LLM_PROVIDER: http
+      LLM_SERVICE_URL: http://llm-service:8090
+      LLM_SERVICE_TOKEN: ${LLM_SERVICE_TOKEN:-}
+      LLM_REQUEST_TIMEOUT: ${LLM_REQUEST_TIMEOUT:-60s}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      llm-service:
+        condition: service_healthy
+
+volumes:
+  pgdata:

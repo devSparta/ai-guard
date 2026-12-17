@@ -1,35 +1,54 @@
 package main
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/your-team/ai-guard/backend/internal/app"
+	"github.com/your-team/ai-guard/backend/internal/config"
 )
 
 func main() {
-	port := os.Getenv("APP_PORT")
-	if port == "" {
-		port = "8080"
-	}
-
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"status": "ok",
-		})
-	})
-
-	server := &http.Server{
-		Addr:    ":" + port,
-		Handler: mux,
-	}
-
-	log.Printf("server listening on :%s", port)
-
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	c, err := config.Load()
+	if err != nil {
 		log.Fatal(err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
+	server, closeDB, err := app.Build(startup, c)
+	cancel()
+	if err != nil {
+		log.Fatalf(
+			"startup failed (%T), check fixture mode, LLM provider, PostgreSQL and bootstrap settings",
+			err,
+		)
+	}
+
+	defer closeDB()
+
+	done := make(chan error, 1)
+	go func() { done <- server.ListenAndServe() }()
+	select {
+	case <-ctx.Done():
+		deadline, cancel := context.WithTimeout(context.Background(), 95*time.Second)
+		defer cancel()
+
+		if err := server.Shutdown(deadline); err != nil {
+			log.Print(err)
+		}
+
+	case err := <-done:
+		if !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
 	}
 }

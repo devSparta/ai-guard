@@ -6,9 +6,9 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-aiguard}
       POSTGRES_USER: ${POSTGRES_USER:-aiguard}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -27,7 +27,7 @@ services:
       LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
       LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
-      LLM_SERVICE_TOKEN: ${LLM_SERVICE_TOKEN:-}
+      LLM_SERVICE_TOKEN: ${LLM_SERVICE_TOKEN:?Set LLM_SERVICE_TOKEN in .env}
     expose:
       - "8090"
 
@@ -35,17 +35,33 @@ services:
     build: ./backend
     environment:
       APP_PORT: 8080
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      STORE_CHAT_CONTENT: ${STORE_CHAT_CONTENT:-false}
+
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-168h}
+      BOOTSTRAP_ORG: ${BOOTSTRAP_ORG:-default}
+      BOOTSTRAP_EMAIL: ${BOOTSTRAP_EMAIL:-}
+      BOOTSTRAP_PASSWORD: ${BOOTSTRAP_PASSWORD:-}
+
+      SECURITY_MODE: ${SECURITY_MODE:-fixture}
+      WORKER_BUDGET: ${WORKER_BUDGET:-6}
+      DETECTOR_LOADS: ${DETECTOR_LOADS:-100,240,80}
+
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-aiguard}
       POSTGRES_USER: ${POSTGRES_USER:-aiguard}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
       LLM_PROVIDER: http
+      LLM_SERVICE_PROVIDER: ${LLM_SERVICE_PROVIDER:-mock}
       LLM_SERVICE_URL: http://llm-service:8090
-      LLM_SERVICE_TOKEN: ${LLM_SERVICE_TOKEN:-}
-      LLM_REQUEST_TIMEOUT: ${LLM_REQUEST_TIMEOUT:-60s}
+      LLM_SERVICE_TOKEN: ${LLM_SERVICE_TOKEN:?Set LLM_SERVICE_TOKEN in .env}
+      LLM_REQUEST_TIMEOUT: ${LLM_REQUEST_TIMEOUT:-70s}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy

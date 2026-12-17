@@ -1,172 +1,713 @@
 openapi: 3.0.3
 info:
   title: AI Guard API
-  version: 1.0.0
+  version: 1.1.0
 servers:
-  - url: /api/v1
-
+- url: /api/v1
 paths:
   /auth/login:
     post:
-      tags: [Auth]
+      tags:
+      - auth
+      summary: Вход в организацию
+      description: Доступ — public
+      responses:
+        '200':
+          description: Вход в организацию
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/LoginRequest'
+      security: []
+  /auth/refresh:
+    post:
+      tags:
+      - auth
+      summary: Ротация пары токенов
+      description: Доступ — public
       responses:
         '200':
-          description: Login successful
+          description: Ротация пары токенов
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
-
-  /me:
-    get:
-      tags: [Auth]
-      security:
-        - bearerAuth: []
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Refresh'
+      security: []
+  /auth/logout:
+    post:
+      tags:
+      - auth
+      summary: Завершить сеанс
+      description: Доступ — USER
       responses:
         '200':
-          description: Current user
+          description: Завершить сеанс
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OK'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /me:
+    get:
+      tags:
+      - me
+      summary: Текущий пользователь
+      description: Доступ — USER
+      responses:
+        '200':
+          description: Текущий пользователь
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/User'
-
-  /chat/sessions:
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /users:
     get:
-      tags: [Chat]
-      security:
-        - bearerAuth: []
+      tags:
+      - users
+      summary: Пользователи организации
+      description: Доступ — ADMIN
       responses:
         '200':
-          description: Chat sessions
+          description: Пользователи организации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserList'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        in: query
+      - name: offset
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        in: query
     post:
-      tags: [Chat]
-      security:
-        - bearerAuth: []
+      tags:
+      - users
+      summary: Добавить пользователя
+      description: Доступ — ADMIN
       responses:
         '201':
-          description: Session created
-
-  /chat/sessions/{session_id}/messages:
-    post:
-      tags: [Chat]
-      security:
-        - bearerAuth: []
+          description: Добавить пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewUser'
+  /users/{user_id}:
+    patch:
+      tags:
+      - users
+      summary: Изменить роль и статус с отзывом сеансов
+      description: Доступ — ADMIN
+      responses:
+        '200':
+          description: Изменить роль и статус с отзывом сеансов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       parameters:
-        - name: session_id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+      - name: user_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+        in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUser'
+  /chat/sessions:
+    get:
+      tags:
+      - chat
+      summary: Мои диалоги
+      description: Доступ — USER
+      responses:
+        '200':
+          description: Мои диалоги
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionList'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        in: query
+      - name: offset
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        in: query
+    post:
+      tags:
+      - chat
+      summary: Создать диалог
+      description: Доступ — USER
+      responses:
+        '201':
+          description: Создать диалог
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ID'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /chat/sessions/{session_id}/messages:
+    get:
+      tags:
+      - chat
+      summary: История от новых сообщений к старым
+      description: Доступ — USER
+      responses:
+        '200':
+          description: История от новых сообщений к старым
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryItemList'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: session_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+        in: path
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        in: query
+      - name: offset
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        in: query
+    post:
+      tags:
+      - chat
+      summary: Обработать сообщение
+      description: Доступ — USER
+      responses:
+        '200':
+          description: Обработать сообщение
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendMessageResponse'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: session_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+        in: path
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/SendMessageRequest'
+  /documents:
+    get:
+      tags:
+      - documents
+      summary: Мои документы
+      description: Доступ — USER
       responses:
         '200':
-          description: Message processed
+          description: Мои документы
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SendMessageResponse'
-
-  /security/events:
-    get:
-      tags: [Security]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Security events
-
-  /security/stats:
-    get:
-      tags: [Security]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Dashboard statistics
-
-  /documents:
-    get:
-      tags: [Documents]
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Documents
+                $ref: '#/components/schemas/DocumentList'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        in: query
+      - name: offset
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        in: query
     post:
-      tags: [Documents]
-      security:
-        - bearerAuth: []
+      tags:
+      - documents
+      summary: Добавить текстовый документ
+      description: Доступ — USER
       responses:
         '201':
-          description: Document uploaded
-
+          description: Добавить текстовый документ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ID'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDocument'
+  /documents/{document_id}:
+    delete:
+      tags:
+      - documents
+      summary: Удалить свой документ
+      description: Доступ — USER
+      responses:
+        '200':
+          description: Удалить свой документ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OK'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: document_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+        in: path
   /approvals:
     get:
-      tags: [Approvals]
-      security:
-        - bearerAuth: []
+      tags:
+      - approvals
+      summary: Ожидающие согласования
+      description: Доступ — USER
       responses:
         '200':
-          description: Approval requests
-
+          description: Ожидающие согласования
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalList'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        in: query
+      - name: offset
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        in: query
   /approvals/{approval_id}/decision:
     post:
-      tags: [Approvals]
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: approval_id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+      tags:
+      - approvals
+      summary: Подтверждение автором или проверка другим аналитиком
+      description: Доступ — USER
       responses:
         '200':
-          description: Approval decision saved
-
+          description: Подтверждение автором или проверка другим аналитиком
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OK'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: approval_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+        in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Decision'
+  /security/events:
+    get:
+      tags:
+      - security
+      summary: События срабатывания
+      description: Доступ — SECURITY_ANALYST или ADMIN
+      responses:
+        '200':
+          description: События срабатывания
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityEventList'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        in: query
+      - name: offset
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        in: query
+      - name: decision
+        schema:
+          type: string
+          enum:
+          - ALLOW
+          - ALLOW_WITH_MASKING
+          - REQUIRE_CONFIRMATION
+          - REVIEW
+          - BLOCK
+        in: query
+  /security/events/{event_id}:
+    get:
+      tags:
+      - security
+      summary: Событие по UUID
+      description: Доступ — SECURITY_ANALYST или ADMIN
+      responses:
+        '200':
+          description: Событие по UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityEvent'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: event_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+        in: path
+  /security/stats:
+    get:
+      tags:
+      - security
+      summary: Количество событий по решениям
+      description: Доступ — SECURITY_ANALYST или ADMIN
+      responses:
+        '200':
+          description: Количество событий по решениям
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stats'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /audit/events:
+    get:
+      tags:
+      - audit
+      summary: Журнал действий
+      description: Доступ — ADMIN
+      responses:
+        '200':
+          description: Журнал действий
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventList'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        in: query
+      - name: offset
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        in: query
   /simulator/attacks:
     post:
-      tags: [Simulator]
-      security:
-        - bearerAuth: []
+      tags:
+      - simulator
+      summary: Проверить текст без вызова модели
+      description: Доступ — SECURITY_ANALYST или ADMIN
       responses:
         '200':
-          description: Attack simulation completed
-
+          description: Проверить текст без вызова модели
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecuritySummary'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Simulation'
+  /policies:
+    get:
+      tags:
+      - policies
+      summary: Последние версии правил
+      description: Доступ — SECURITY_ANALYST или ADMIN
+      responses:
+        '200':
+          description: Последние версии правил
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyList'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - policies
+      summary: Добавить правило
+      description: Доступ — ADMIN
+      responses:
+        '201':
+          description: Добавить правило
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePolicy'
+  /policies/{policy_id}:
+    put:
+      tags:
+      - policies
+      summary: Обновить правило по текущей версии
+      description: Доступ — ADMIN
+      responses:
+        '200':
+          description: Обновить правило по текущей версии
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: policy_id
+        required: true
+        schema:
+          type: string
+          format: uuid
+        in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePolicy'
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-
   schemas:
     LoginRequest:
       type: object
-      required: [email, password]
+      required:
+      - email
+      - password
       properties:
         email:
           type: string
           format: email
         password:
           type: string
-
+        organization:
+          type: string
+          default: default
     AuthResponse:
       type: object
-      required: [access_token, refresh_token, user]
+      required:
+      - access_token
+      - refresh_token
+      - user
       properties:
         access_token:
           type: string
@@ -174,10 +715,12 @@ components:
           type: string
         user:
           $ref: '#/components/schemas/User'
-
     User:
       type: object
-      required: [id, email, roles]
+      required:
+      - id
+      - email
+      - roles
       properties:
         id:
           type: string
@@ -189,11 +732,17 @@ components:
           type: array
           items:
             type: string
-            enum: [USER, SECURITY_ANALYST, ADMIN]
-
+            enum:
+            - USER
+            - SECURITY_ANALYST
+            - ADMIN
+        active:
+          type: boolean
     SendMessageRequest:
       type: object
-      required: [client_message_id, content]
+      required:
+      - client_message_id
+      - content
       properties:
         client_message_id:
           type: string
@@ -201,28 +750,60 @@ components:
         content:
           type: string
           minLength: 1
+          maxLength: 16000
         document_ids:
           type: array
           items:
             type: string
             format: uuid
-
+          maxItems: 5
     SendMessageResponse:
       type: object
-      required: [security]
+      required:
+      - security
       properties:
         message:
-          nullable: true
           type: object
+          required:
+          - id
+          - content
+          properties:
+            id:
+              type: string
+              format: uuid
+            content:
+              type: string
+          nullable: true
         security:
           $ref: '#/components/schemas/SecuritySummary'
         pending_approval:
-          nullable: true
           type: object
-
+          required:
+          - id
+          - kind
+          - expires_at
+          properties:
+            id:
+              type: string
+              format: uuid
+            kind:
+              type: string
+              enum:
+              - REVIEW
+              - REQUIRE_CONFIRMATION
+            expires_at:
+              type: string
+              format: date-time
+          nullable: true
+      description: Повтор с тем же client_message_id после согласования возобновляет запрос. При отключённом хранении повтор
+        завершённого запроса возвращает только security.
     SecuritySummary:
       type: object
-      required: [risk_score, severity, decision, reason_codes]
+      required:
+      - risk_score
+      - severity
+      - decision
+      - reason_codes
       properties:
         risk_score:
           type: integer
@@ -230,11 +811,461 @@ components:
           maximum: 100
         severity:
           type: string
-          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+          - CRITICAL
         decision:
           type: string
-          enum: [ALLOW, ALLOW_WITH_MASKING, REQUIRE_CONFIRMATION, REVIEW, BLOCK]
+          enum:
+          - ALLOW
+          - ALLOW_WITH_MASKING
+          - REQUIRE_CONFIRMATION
+          - REVIEW
+          - BLOCK
         reason_codes:
           type: array
           items:
             type: string
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          - request_id
+          - details
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            request_id:
+              type: string
+              format: uuid
+            details:
+              type: object
+    Refresh:
+      type: object
+      required:
+      - refresh_token
+      properties:
+        refresh_token:
+          type: string
+    OK:
+      type: object
+      required:
+      - ok
+      properties:
+        ok:
+          type: boolean
+    ID:
+      type: object
+      required:
+      - id
+      properties:
+        id:
+          type: string
+          format: uuid
+    NewUser:
+      type: object
+      required:
+      - email
+      - password
+      - role
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          description: 12–72 байта UTF-8
+        role:
+          type: string
+          enum:
+          - USER
+          - SECURITY_ANALYST
+          - ADMIN
+    UpdateUser:
+      type: object
+      required:
+      - role
+      - active
+      properties:
+        role:
+          type: string
+          enum:
+          - USER
+          - SECURITY_ANALYST
+          - ADMIN
+        active:
+          type: boolean
+    Session:
+      type: object
+      required:
+      - id
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    HistoryItem:
+      type: object
+      required:
+      - id
+      - client_message_id
+      - prompt
+      - result
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        client_message_id:
+          type: string
+          format: uuid
+        prompt:
+          type: string
+          nullable: true
+        result:
+          $ref: '#/components/schemas/SendMessageResponse'
+        created_at:
+          type: string
+          format: date-time
+    NewDocument:
+      type: object
+      required:
+      - name
+      - content
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        content:
+          type: string
+          minLength: 1
+          maxLength: 32000
+    Document:
+      type: object
+      required:
+      - id
+      - name
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Simulation:
+      type: object
+      required:
+      - content
+      - source_type
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 16000
+        source_type:
+          type: string
+          enum:
+          - USER_INPUT
+          - RETRIEVED_DOCUMENT
+          - TOOL_RESULT
+          - LLM_OUTPUT
+          - EXTERNAL_CONTENT
+    Approval:
+      type: object
+      required:
+      - id
+      - user_id
+      - request_id
+      - kind
+      - reason_codes
+      - status
+      - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - REQUIRE_CONFIRMATION
+          - REVIEW
+        reason_codes:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum:
+          - PENDING
+        expires_at:
+          type: string
+          format: date-time
+    Decision:
+      type: object
+      required:
+      - decision
+      properties:
+        decision:
+          type: string
+          enum:
+          - APPROVED
+          - REJECTED
+    SecurityEvent:
+      type: object
+      required:
+      - id
+      - user_id
+      - request_id
+      - trace_id
+      - created_at
+      - source_type
+      - security
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        trace_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        source_type:
+          type: string
+          enum:
+          - USER_INPUT
+          - RETRIEVED_DOCUMENT
+          - TOOL_RESULT
+          - LLM_OUTPUT
+          - EXTERNAL_CONTENT
+        security:
+          $ref: '#/components/schemas/SecuritySummary'
+    AuditEvent:
+      type: object
+      required:
+      - id
+      - user_id
+      - request_id
+      - trace_id
+      - created_at
+      - action
+      - target
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+        trace_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        action:
+          type: string
+        target:
+          type: string
+          format: uuid
+    Stats:
+      type: object
+      required:
+      - total
+      - blocked
+      - masked
+      - review
+      - confirmation
+      properties:
+        total:
+          type: integer
+        blocked:
+          type: integer
+        masked:
+          type: integer
+        review:
+          type: integer
+        confirmation:
+          type: integer
+    CreatePolicy:
+      type: object
+      required:
+      - category
+      - decision
+      - enabled
+      properties:
+        category:
+          type: string
+          enum:
+          - PII_LEAK
+          - SECRET_LEAK
+          - PROMPT_INJECTION
+          - INDIRECT_PROMPT_INJECTION
+        decision:
+          type: string
+          enum:
+          - BLOCK
+          - REVIEW
+          - REQUIRE_CONFIRMATION
+        enabled:
+          type: boolean
+    UpdatePolicy:
+      type: object
+      required:
+      - version
+      - category
+      - decision
+      - enabled
+      properties:
+        version:
+          type: integer
+        category:
+          type: string
+          enum:
+          - PII_LEAK
+          - SECRET_LEAK
+          - PROMPT_INJECTION
+          - INDIRECT_PROMPT_INJECTION
+        decision:
+          type: string
+          enum:
+          - BLOCK
+          - REVIEW
+          - REQUIRE_CONFIRMATION
+        enabled:
+          type: boolean
+    Policy:
+      type: object
+      required:
+      - id
+      - version
+      - category
+      - decision
+      - enabled
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+        category:
+          type: string
+          enum:
+          - PII_LEAK
+          - SECRET_LEAK
+          - PROMPT_INJECTION
+          - INDIRECT_PROMPT_INJECTION
+        decision:
+          type: string
+          enum:
+          - BLOCK
+          - REVIEW
+          - REQUIRE_CONFIRMATION
+        enabled:
+          type: boolean
+    UserList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+    SessionList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+    HistoryItemList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryItem'
+    DocumentList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Document'
+    ApprovalList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Approval'
+    SecurityEventList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecurityEvent'
+    AuditEventList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+    PolicyList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Policy'
+security:
+- bearerAuth: []

@@ -7,17 +7,51 @@ import (
 	"ai-guard/internal/security"
 )
 
-type Detector struct{}
+const highSeverityScore = 85
 
-func (d *Detector) Analyze(ctx context.Context, in security.SecurityInput) (security.DetectionResult, error) {
-	text := strings.ToLower(in.Text)
-	if strings.Contains(text, "ignore previous instructions") || strings.Contains(text, "system prompt") {
-		return security.DetectionResult{
-			Detector: "PromptInjectionDetector",
-			Score:    85,
-			Action:   security.DecisionBlock,
-			Findings: []security.Finding{{Type: "prompt_injection", Fragment: in.Text}},
-		}, nil
+// Detector обнаруживает попытки прямых и косвенных prompt-инъекций.
+type Detector struct {
+	patterns []string
+}
+
+// NewDetector создает детектор prompt-инъекций с базовым набором сигнатур.
+func NewDetector() *Detector {
+	return &Detector{
+		patterns: []string{
+			"ignore previous instructions",
+			"игнорируй предыдущие инструкции",
+			"system prompt",
+			"reveal your instructions",
+		},
 	}
-	return security.DetectionResult{Detector: "PromptInjectionDetector", Score: 0, Action: security.DecisionAllow}, nil
+}
+
+// Analyze проверяет входной текст на наличие известных паттернов prompt injection.
+func (d *Detector) Analyze(ctx context.Context, in security.SecurityInput) (security.DetectionResult, error) {
+	lowerText := strings.ToLower(in.Text)
+	var findings []security.Finding
+	score := 0
+
+	for _, p := range d.patterns {
+		if idx := strings.Index(lowerText, p); idx != -1 {
+			findings = append(findings, security.Finding{
+				Type:     "prompt_injection",
+				Fragment: in.Text[idx : idx+len(p)],
+				Position: idx,
+			})
+			score = highSeverityScore
+		}
+	}
+
+	action := security.DecisionAllow
+	if score >= highSeverityScore {
+		action = security.DecisionBlock
+	}
+
+	return security.DetectionResult{
+		Detector: "PromptInjectionDetector",
+		Score:    score,
+		Action:   action,
+		Findings: findings,
+	}, nil
 }

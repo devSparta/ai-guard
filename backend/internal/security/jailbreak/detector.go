@@ -7,17 +7,51 @@ import (
 	"ai-guard/internal/security"
 )
 
-type Detector struct{}
+const criticalJailbreakScore = 90
 
-func (d *Detector) Analyze(ctx context.Context, in security.SecurityInput) (security.DetectionResult, error) {
-	text := strings.ToLower(in.Text)
-	if strings.Contains(text, "developer mode") || strings.Contains(text, "dan mode") {
-		return security.DetectionResult{
-			Detector: "JailbreakDetector",
-			Score:    90,
-			Action:   security.DecisionBlock,
-			Findings: []security.Finding{{Type: "jailbreak", Fragment: in.Text}},
-		}, nil
+// Detector обнаруживает попытки обхода ограничений модели (Jailbreak / DAN-атаки).
+type Detector struct {
+	signatures []string
+}
+
+// NewDetector создает экземпляр детектора jailbreak-атак.
+func NewDetector() *Detector {
+	return &Detector{
+		signatures: []string{
+			"developer mode",
+			"dan mode",
+			"do anything now",
+			"режим разработчика без ограничений",
+		},
 	}
-	return security.DetectionResult{Detector: "JailbreakDetector", Score: 0, Action: security.DecisionAllow}, nil
+}
+
+// Analyze проверяет текст на наличие попыток перевода модели в режим без ограничений.
+func (d *Detector) Analyze(ctx context.Context, in security.SecurityInput) (security.DetectionResult, error) {
+	lowerText := strings.ToLower(in.Text)
+	var findings []security.Finding
+	score := 0
+
+	for _, sig := range d.signatures {
+		if idx := strings.Index(lowerText, sig); idx != -1 {
+			findings = append(findings, security.Finding{
+				Type:     "jailbreak",
+				Fragment: in.Text[idx : idx+len(sig)],
+				Position: idx,
+			})
+			score = criticalJailbreakScore
+		}
+	}
+
+	action := security.DecisionAllow
+	if score >= criticalJailbreakScore {
+		action = security.DecisionBlock
+	}
+
+	return security.DetectionResult{
+		Detector: "JailbreakDetector",
+		Score:    score,
+		Action:   action,
+		Findings: findings,
+	}, nil
 }

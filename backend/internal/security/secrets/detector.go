@@ -7,24 +7,37 @@ import (
 	"ai-guard/internal/security"
 )
 
-type Detector struct{}
+const secretBlockThreshold = 85
 
-func (d *Detector) Analyze(ctx context.Context, in security.SecurityInput) (security.DetectionResult, error) {
-	re := regexp.MustCompile(`sk-[a-zA-Z0-9]{20,}`)
-	locs := re.FindAllStringIndex(in.Text, -1)
-	var findings []security.Finding
-	score := 0
-	for _, loc := range locs {
-		findings = append(findings, security.Finding{
-			Type:     "openai_key",
-			Fragment: in.Text[loc[0]:loc[1]],
-			Position: loc[0],
-		})
-		score = 100
+// Detector обнаруживает утечки API-ключей, токенов и учетных данных.
+type Detector struct {
+	matcher security.RegexMatcher
+}
+
+// NewDetector инициализирует детектор секретов.
+func NewDetector() *Detector {
+	return &Detector{
+		matcher: security.RegexMatcher{
+			Rules: []security.Rule{
+				{Name: "openai_key", Pattern: regexp.MustCompile(`sk-[a-zA-Z0-9]{20,}`), Score: 100},
+				{Name: "jwt_token", Pattern: regexp.MustCompile(`eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+`), Score: 85},
+			},
+		},
 	}
+}
+
+// Analyze ищет секреты и токены доступа в переданном сообщении.
+func (d *Detector) Analyze(ctx context.Context, in security.SecurityInput) (security.DetectionResult, error) {
+	findings, score := d.matcher.FindMatches(in.Text)
 	action := security.DecisionAllow
-	if score > 0 {
+	if score >= secretBlockThreshold {
 		action = security.DecisionBlock
 	}
-	return security.DetectionResult{Detector: "SecretDetector", Score: score, Action: action, Findings: findings}, nil
+
+	return security.DetectionResult{
+		Detector: "SecretDetector",
+		Score:    score,
+		Action:   action,
+		Findings: findings,
+	}, nil
 }

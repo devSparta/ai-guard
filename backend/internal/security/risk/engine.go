@@ -1,6 +1,6 @@
 package risk
 
-import "ai-guard/internal/security"
+import "github.com/your-team/ai-guard/backend/internal/security"
 
 const maxRiskValue = 100
 

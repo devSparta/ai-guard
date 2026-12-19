@@ -42,7 +42,6 @@ type DetectionResult struct {
 	Findings []Finding
 }
 
-
 type RiskScore struct {
 	Value      int            // Итоговый балл от 0 до 100
 	Components map[string]int // Баллы по каждому детектору

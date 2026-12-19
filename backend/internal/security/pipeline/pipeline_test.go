@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"ai-guard/internal/security"
-	"ai-guard/internal/security/dlp"
-	"ai-guard/internal/security/injection"
-	"ai-guard/internal/security/jailbreak"
-	"ai-guard/internal/security/pipeline"
-	"ai-guard/internal/security/policy"
-	"ai-guard/internal/security/risk"
-	"ai-guard/internal/security/secrets"
+	"github.com/your-team/ai-guard/backend/internal/security"
+	"github.com/your-team/ai-guard/backend/internal/security/dlp"
+	"github.com/your-team/ai-guard/backend/internal/security/injection"
+	"github.com/your-team/ai-guard/backend/internal/security/jailbreak"
+	"github.com/your-team/ai-guard/backend/internal/security/pipeline"
+	"github.com/your-team/ai-guard/backend/internal/security/policy"
+	"github.com/your-team/ai-guard/backend/internal/security/risk"
+	"github.com/your-team/ai-guard/backend/internal/security/secrets"
 )
 
 func TestSecurityPipeline_RefactoredBehavior(t *testing.T) {

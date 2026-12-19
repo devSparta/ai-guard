@@ -3,7 +3,7 @@ package policy
 import (
 	"context"
 
-	"ai-guard/internal/security"
+	"github.com/your-team/ai-guard/backend/internal/security"
 )
 
 // ToolEvaluator определяет интерфейс проверки разрешений на вызов инструментов AI-агента.

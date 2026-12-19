@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"ai-guard/internal/security"
+	"github.com/your-team/ai-guard/backend/internal/security"
 )
 
 const highSeverityScore = 85

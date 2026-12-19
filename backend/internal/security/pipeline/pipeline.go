@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"ai-guard/internal/security"
-	"ai-guard/internal/security/risk"
+	"github.com/your-team/ai-guard/backend/internal/security"
+	"github.com/your-team/ai-guard/backend/internal/security/risk"
 )
 
 type detectionTask struct {

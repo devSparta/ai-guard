@@ -4,7 +4,7 @@ import (
 	"context"
 	"regexp"
 
-	"ai-guard/internal/security"
+	"github.com/your-team/ai-guard/backend/internal/security"
 )
 
 const secretBlockThreshold = 85

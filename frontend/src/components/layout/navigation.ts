@@ -1,4 +1,3 @@
-
 import {
   MessageSquare,
   FileText,
@@ -12,6 +11,7 @@ import {
 export const navigationGroups = [
   {
     title: 'Рабочая область',
+    requiresSecurityAccess: false,
     items: [
       {
         title: 'AI-чат',
@@ -32,6 +32,7 @@ export const navigationGroups = [
   },
   {
     title: 'Безопасность',
+    requiresSecurityAccess: true,
     items: [
       {
         title: 'Обзор безопасности',

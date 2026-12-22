@@ -1,11 +1,8 @@
 
 import { NavLink, useLocation } from 'react-router-dom'
 import { ShieldCheck } from 'lucide-react'
-
-import {
-  Avatar,
-  AvatarFallback,
-} from '@/components/ui/avatar'
+import { useDemoProfile } from '@/features/auth/useDemoProfile'
+import { SidebarProfile } from './SidebarProfile'
 
 import {
   Tooltip,
@@ -26,7 +23,12 @@ export function Sidebar({
   onNavigate,
 }: SidebarProps) {
   const { pathname } = useLocation()
+  const { canViewSecurity } = useDemoProfile()
 
+  const visibleGroups = navigationGroups.filter(
+    (group) =>
+      !group.requiresSecurityAccess || canViewSecurity,
+  ) 
   return (
     <aside
       className={cn(
@@ -72,7 +74,7 @@ export function Sidebar({
         )}
         aria-label="Основная навигация"
       >
-        {navigationGroups.map((group, groupIndex) => (
+        {visibleGroups.map((group, groupIndex) => (
           <div key={group.title}>
             {collapsed ? (
               groupIndex > 0 && (
@@ -158,31 +160,7 @@ export function Sidebar({
       </nav>
 
       {/* Профиль */}
-      <div
-        className={cn(
-          'flex h-18 shrink-0 items-center gap-3',
-          'border-t border-sidebar-border p-4',
-          collapsed && 'justify-center px-0',
-        )}
-      >
-        <Avatar className="size-9 shrink-0">
-          <AvatarFallback className="bg-primary/10 text-primary">
-            А
-          </AvatarFallback>
-        </Avatar>
-
-        {!collapsed && (
-          <div className="min-w-0">
-            <div className="text-sm font-medium text-foreground">
-              Аналитик
-            </div>
-
-            <div className="text-xs text-muted-foreground">
-              Демо-профиль
-            </div>
-          </div>
-        )}
-      </div>
+      <SidebarProfile collapsed={collapsed} />
     </aside>
   )
 }

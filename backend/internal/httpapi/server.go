@@ -164,6 +164,7 @@ func (s Server) Handler() http.Handler {
 	calls := make(chan struct{}, 64)
 
 	var window authWindow
+	var chats chatWindow
 	logins := make(chan struct{}, 4)
 
 	route := func(method, path, role string, status int, f endpoint) {
@@ -194,6 +195,17 @@ func (s Server) Handler() http.Handler {
 			if !validPathIDs(r) {
 				fail(w, invalid)
 				return
+			}
+
+			chatAction := path == "/chat/sessions/{session_id}/messages" || path == "/approvals/{approval_id}/resume"
+			if method == http.MethodPost && chatAction {
+				release, wait := chats.acquire(a, time.Now())
+				if release == nil {
+					w.Header().Set("Retry-After", wait)
+					fail(w, tooMany)
+					return
+				}
+				defer release()
 			}
 
 			out, err := f(r, a)
@@ -227,11 +239,14 @@ func (s Server) Handler() http.Handler {
 	route("DELETE", "/documents/{document_id}", "user", 200, s.remove)
 
 	route("GET", "/approvals", "user", 200, list(s.DB.Approvals.List))
+	route("GET", "/approvals/{approval_id}", "user", 200, s.approval)
+	route("POST", "/approvals/{approval_id}/resume", "user", 200, s.resume)
 	route("POST", "/approvals/{approval_id}/decision", "user", 200, s.decide)
 
 	route("GET", "/security/events", "analyst", 200, s.securityEvents)
 	route("GET", "/security/events/{event_id}", "analyst", 200, s.event)
 	route("GET", "/security/stats", "analyst", 200, s.stats)
+	route("GET", "/security/stats/{chart}", "analyst", 200, s.stats)
 	route("GET", "/audit/events", "admin", 200, list(s.DB.Audit.List))
 	route("POST", "/simulator/attacks", "analyst", 200, s.simulate)
 
@@ -284,7 +299,7 @@ func (s Server) middleware(next http.Handler, calls chan struct{}) http.Handler 
 			h.Set("Access-Control-Allow-Origin", s.Origin)
 			h.Set("Access-Control-Allow-Methods", "GET,POST,PATCH,PUT,DELETE,OPTIONS")
 			h.Set("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Trace-ID")
-			h.Set("Access-Control-Expose-Headers", "X-Trace-ID,X-Request-ID")
+			h.Set("Access-Control-Expose-Headers", "X-Trace-ID,X-Request-ID,Retry-After")
 
 			if r.Method == "OPTIONS" {
 				w.WriteHeader(204)

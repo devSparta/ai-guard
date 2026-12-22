@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/your-team/ai-guard/backend/internal/approvals"
 	"github.com/your-team/ai-guard/backend/internal/domain"
 )
 
@@ -44,10 +45,21 @@ func (t *turn) process(ctx context.Context, input domain.MessageInput) error {
 		return ErrScan
 	}
 	var response domain.AgentResponse
+	conversation := &Conversation{}
+	ctx = context.WithValue(ctx, conversationKey{}, conversation)
 	if len(t.job.ResumeData) > 0 {
 		state, err := t.restore(req)
 		if err != nil {
 			return err
+		}
+		if len(state.History) > 0 {
+			if !t.service.StoreContent {
+				return domain.ErrConflict
+			}
+			if err = t.verifyHistory(ctx, state.History); err != nil {
+				return err
+			}
+			conversation.Pairs = state.History
 		}
 		if err = t.service.DB.ClaimApproval(ctx, t.actor, t.job); err != nil {
 			return err
@@ -68,13 +80,33 @@ func (t *turn) process(ctx context.Context, input domain.MessageInput) error {
 			return err
 		}
 	} else {
+		if t.service.StoreContent {
+			conversation.Pairs, err = t.recent(ctx)
+			if err != nil {
+				return err
+			}
+			if err = t.verifyHistory(ctx, conversation.Pairs); err != nil {
+				if err != domain.ErrConflict {
+					return err
+				}
+				conversation.Pairs = nil
+			}
+		}
 		response, err = t.service.Agent.Run(ctx, req)
 		if err != nil {
 			return err
 		}
 	}
 
-	return t.handleResponse(ctx, req, response)
+	if err := t.handleResponse(ctx, req, response); err != nil {
+		return err
+	}
+
+	if t.service.StoreContent && t.reply.Message != nil && !conversation.UsedTools.Load() &&
+		len(input.Documents) == 0 && t.job.ApprovalID == "" && len(t.reply.Security.ReasonCodes) == 0 {
+		t.job.HistoryScope = t.scope()
+	}
+	return nil
 }
 
 func (t *turn) handleResponse(ctx context.Context, req domain.AgentRequest, r domain.AgentResponse) error {
@@ -90,7 +122,7 @@ func (t *turn) handleResponse(ctx context.Context, req domain.AgentRequest, r do
 	}
 
 	sec := *r.Security
-	sec.Detections = nil
+	sec.Summarize()
 	if sec.ReasonCodes == nil {
 		sec.ReasonCodes = []string{}
 	}
@@ -111,15 +143,25 @@ func (t *turn) handleResponse(ctx context.Context, req domain.AgentRequest, r do
 			return ErrScan
 		}
 
+		t.job.Source = domain.SourceLLMOutput
 		t.reply.Pending = &domain.Pending{ToolName: action.ToolName, ActionID: action.ActionID}
 		t.pending = t.service.digest(t.job.ID, kind, action.ActionID, action.ToolName, action.Arguments)
+		if action.ToolName == "send_demo_email" && kind == domain.SecurityDecisionRequireConfirmation {
+			var preview approvals.EmailPreview
+			if err := json.Unmarshal(action.Arguments, &preview); err != nil {
+				return ErrScan
+			}
+			if preview.To != "" && preview.Subject != "" {
+				t.preview = &preview
+			}
+		}
 	default:
 		return ErrScan
 	}
 
 	t.reply.Security = sec
 	if r.Pending != nil {
-		if err := t.saveCheckpoint(req, checkpoint{Action: r.Pending}); err != nil {
+		if err := t.saveCheckpoint(req, checkpoint{Action: r.Pending, History: ConversationFrom(ctx).Pairs}); err != nil {
 			return err
 		}
 	}

@@ -204,3 +204,25 @@ func (s Server) savePolicy(r *http.Request, a domain.Actor) (any, error) {
 	p.Version++
 	return p, err
 }
+
+func (s Server) approval(r *http.Request, a domain.Actor) (any, error) {
+	d, err := s.DB.Approvals.Get(r.Context(), a, r.PathValue("approval_id"))
+	if err != nil {
+		return nil, err
+	}
+	if err = s.Chat.Preview(r.Context(), a, &d); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+func (s Server) resume(r *http.Request, a domain.Actor) (any, error) {
+	d, err := s.DB.Approvals.Get(r.Context(), a, r.PathValue("approval_id"))
+	if err != nil {
+		return nil, err
+	}
+	if d.Actor != a.ID {
+		return nil, forbidden
+	}
+	return s.Chat.Resume(r.Context(), a, d)
+}

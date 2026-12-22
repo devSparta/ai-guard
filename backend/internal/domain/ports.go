@@ -81,3 +81,8 @@ type Reply struct {
 	Security SecurityResult `json:"security"`
 	Pending  *Pending       `json:"pending_approval"`
 }
+
+type Exchange struct {
+	Prompt string
+	Answer string
+}

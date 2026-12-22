@@ -21,7 +21,7 @@ func (s Store) List(
 ) ([]json.RawMessage, error) {
 	q := `
 		SELECT id, actor AS user_id, request_id, kind, reason_codes, tool_name, action_id,
-		       status, expires AS expires_at
+		       status, expires AS expires_at, risk_score, severity, source_type
 		FROM approvals
 		WHERE org = $1
 		  AND (actor = $2 OR ($3 AND kind = 'REVIEW'))
@@ -63,6 +63,7 @@ func (s Store) Decide(ctx context.Context, a domain.Actor, id, status string) er
 		_, err = tx.Exec(ctx, `
 			UPDATE approvals
 			SET status = $3,
+			    input_data = CASE WHEN $3 = 'REJECTED' THEN NULL ELSE input_data END,
 			    resume_data = CASE WHEN $3 = 'REJECTED' THEN NULL ELSE resume_data END
 			WHERE org = $1 AND id = $2
 		`, a.Org, id, status)

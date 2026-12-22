@@ -10,11 +10,13 @@ import (
 	"slices"
 	"time"
 
+	"github.com/your-team/ai-guard/backend/internal/approvals"
 	"github.com/your-team/ai-guard/backend/internal/database"
 	"github.com/your-team/ai-guard/backend/internal/domain"
 )
 
 type Repository interface {
+	Conversation(context.Context, domain.Actor, string, []byte) ([]domain.Exchange, error)
 	Reserve(context.Context, domain.Actor, string, string, []byte) (database.Job, error)
 	Finish(context.Context, domain.Actor, database.Job, *domain.Reply, string, []byte, bool) error
 	ClaimApproval(context.Context, domain.Actor, database.Job) error
@@ -59,7 +61,7 @@ func (s Service) check(
 		r.ReasonCodes = []string{}
 	}
 
-	r.Detections = nil
+	r.Summarize()
 
 	return r, s.DB.Event(ctx, a, in.SourceType, r.SecurityResult)
 }
@@ -99,6 +101,7 @@ type turn struct {
 	pending     []byte
 	outputGrant []byte
 	reply       domain.Reply
+	preview     *approvals.EmailPreview
 }
 
 func (s Service) HandleMessage(
@@ -107,6 +110,12 @@ func (s Service) HandleMessage(
 	session string,
 	input domain.MessageInput,
 ) (domain.Reply, error) {
+	return s.handle(ctx, actor, session, input, "")
+}
+
+func (s Service) handle(
+	ctx context.Context, actor domain.Actor, session string, input domain.MessageInput, expected string,
+) (domain.Reply, error) {
 	digest := s.digest(actor.Org, actor.ID, session, input)
 	job, err := s.DB.Reserve(ctx, actor, session, input.ClientID, digest)
 	if err != nil {
@@ -114,6 +123,9 @@ func (s Service) HandleMessage(
 	}
 
 	if job.Cached != nil {
+		if expected != "" {
+			return domain.Reply{}, domain.ErrConflict
+		}
 		return *job.Cached, nil
 	}
 
@@ -123,6 +135,10 @@ func (s Service) HandleMessage(
 			s.DB.Release(ctx, actor, job)
 		}
 	}()
+
+	if expected != "" && job.ApprovalID != expected {
+		return domain.Reply{}, domain.ErrConflict
+	}
 
 	policies, err := s.DB.Policies(ctx, actor.Org)
 	if err != nil {
@@ -145,6 +161,12 @@ func (s Service) HandleMessage(
 
 	if err := request.process(ctx, input); err != nil {
 		return domain.Reply{}, err
+	}
+
+	if request.pending != nil {
+		if err := request.saveInput(input); err != nil {
+			return domain.Reply{}, err
+		}
 	}
 
 	err = s.DB.Finish(ctx, actor, request.job, &request.reply, request.prompt, request.pending, s.StoreContent)
@@ -194,6 +216,7 @@ func (t *turn) inspect(
 			if len(t.job.ResumeData) > 0 {
 				return "", false, domain.ErrConflict
 			}
+			t.job.Source = source
 			t.pending = fingerprint
 			t.reply.Security = scan.SecurityResult
 			return "", false, nil

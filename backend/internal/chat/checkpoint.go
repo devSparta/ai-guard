@@ -14,9 +14,10 @@ import (
 )
 
 type checkpoint struct {
-	Action *domain.AgentPause
-	Output string
-	Grant  []byte
+	History []domain.Exchange
+	Action  *domain.AgentPause
+	Output  string
+	Grant   []byte
 }
 
 func NewCheckpointCipher(stateKey []byte) (cipher.AEAD, error) {
@@ -42,35 +43,49 @@ func (t *turn) binding(req domain.AgentRequest, kind domain.SecurityDecision) []
 }
 
 func (t *turn) saveCheckpoint(req domain.AgentRequest, value checkpoint) error {
-	c := t.service.Checkpoints
+	aad := t.binding(req, t.reply.Security.Decision)
+	data, err := t.service.seal(value, aad)
+	if err == nil {
+		t.job.ResumeData = data
+	}
+	return err
+}
+
+func (s Service) seal(value any, aad []byte) ([]byte, error) {
+	c := s.Checkpoints
 	if c == nil {
-		return ErrScan
+		return nil, ErrScan
 	}
 	data, err := json.Marshal(value)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	nonce := make([]byte, c.NonceSize())
 	if _, err = rand.Read(nonce); err != nil {
-		return err
+		return nil, err
 	}
 
-	aad := t.binding(req, t.reply.Security.Decision)
-	t.job.ResumeData = c.Seal(nonce, nonce, data, aad)
+	return c.Seal(nonce, nonce, data, aad), nil
+}
+
+func (s Service) open(data, aad []byte, dest any) error {
+	c := s.Checkpoints
+	if c == nil || len(data) < c.NonceSize()+c.Overhead() {
+		return domain.ErrConflict
+	}
+	n := c.NonceSize()
+	plain, err := c.Open(nil, data[:n], data[n:], aad)
+	if err != nil || json.Unmarshal(plain, dest) != nil {
+		return domain.ErrConflict
+	}
 	return nil
 }
 
 func (t *turn) restore(req domain.AgentRequest) (checkpoint, error) {
 	var value checkpoint
-	c, data := t.service.Checkpoints, t.job.ResumeData
-	if c == nil || len(data) < c.NonceSize()+c.Overhead() {
-		return value, domain.ErrConflict
-	}
-
-	n := c.NonceSize()
-	plain, err := c.Open(nil, data[:n], data[n:], t.binding(req, t.job.ApprovalKind))
-	if err != nil || json.Unmarshal(plain, &value) != nil || (value.Action == nil) == (value.Output == "") {
+	err := t.service.open(t.job.ResumeData, t.binding(req, t.job.ApprovalKind), &value)
+	if err != nil || (value.Action == nil) == (value.Output == "") {
 		return checkpoint{}, domain.ErrConflict
 	}
 	return value, nil

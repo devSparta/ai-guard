@@ -45,6 +45,9 @@ func (Fixture) Run(
 		}
 
 	case domain.SourceLLMOutput:
+		if in.Metadata["preview"] == "true" && in.Text == "demo AI Guard" {
+			r.Decision = domain.SecurityDecisionAllow
+		}
 		if strings.HasPrefix(in.Text, "[mock] tool result received: ") {
 			r.Decision = domain.SecurityDecisionAllow
 		}

@@ -53,7 +53,9 @@ func (m *model) Run(ctx context.Context, req domain.AgentRequest) (domain.AgentR
 		}}, nil
 	}
 
-	r, err := m.LLMProvider.Generate(ctx, llm.GenerateRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: req.Prompt}}})
+	r, err := m.LLMProvider.Generate(ctx, llm.GenerateRequest{
+		Messages: []llm.Message{{Role: llm.RoleUser, Content: req.Prompt}},
+	})
 	return domain.AgentResponse{Status: domain.AgentCompleted, Content: r.Content}, err
 }
 
@@ -72,7 +74,11 @@ func TestChatBoundaries(t *testing.T) {
 		t.Run(tc.text, func(t *testing.T) {
 			model := &model{LLMProvider: llm.NewMockProvider()}
 			db := &repo{}
-			service := chat.Service{Agent: model, Pipeline: app.Fixture{}, DB: db}
+			cipher, err := chat.NewCheckpointCipher(make([]byte, 32))
+			if err != nil {
+				t.Fatal(err)
+			}
+			service := chat.Service{Checkpoints: cipher, Agent: model, Pipeline: app.Fixture{}, DB: db}
 
 			actor := domain.Actor{User: domain.User{Roles: []string{"USER"}}}
 			input := domain.MessageInput{Content: tc.text}

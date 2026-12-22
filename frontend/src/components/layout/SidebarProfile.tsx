@@ -1,6 +1,7 @@
 import {
   Check,
   ChevronsUpDown,
+  LogOut,
   Shield,
   ShieldCheck,
   UserRound,
@@ -27,6 +28,7 @@ import {
 
 import { useDemoProfile } from '@/features/auth/useDemoProfile'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/features/auth/useAuth'
 
 interface SidebarProfileProps {
   collapsed: boolean
@@ -42,6 +44,7 @@ export function SidebarProfile({
   collapsed,
 }: SidebarProfileProps) {
   const { role, setRole } = useDemoProfile()
+  const { logout } = useAuth()
 
   return (
     <div
@@ -139,6 +142,16 @@ export function SidebarProfile({
             Переключение ролей доступно только
             в демонстрационном режиме.
           </div>
+          <DropdownMenuSeparator />
+            <DropdownMenuItem
+            onSelect={logout}
+            className="cursor-pointer gap-3 py-2.5 text-destructive focus:text-destructive">
+            <LogOut size={16} />
+
+            <span>
+                Выйти из системы
+            </span>
+            </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

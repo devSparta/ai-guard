@@ -1,0 +1,5 @@
+export const DOCUMENT_NAME_MAX_LENGTH = 200
+
+export const DOCUMENT_CONTENT_MAX_LENGTH = 32_000
+
+export const DOCUMENTS_PAGE_SIZE = 10

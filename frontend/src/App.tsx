@@ -12,6 +12,7 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { SecurityEventsPage } from '@/pages/SecurityEventsPage'
 import { SecurityEventDetailsPage } from '@/pages/SecurityEventDetailsPage'
 import { PoliciesPage } from '@/pages/PoliciesPage'
+import { DocumentsPage } from '@/pages/DocumentsPage'
 
 import { DemoProfileProvider } from '@/features/auth/DemoProfileProvider'
 import { RequireSecurityAccess } from '@/features/auth/RequireSecurityAccess'
@@ -50,12 +51,7 @@ function App() {
 
           <Route
             path="/documents"
-            element={
-              <PlaceholderPage
-                title="Документы"
-                description="Управление документами для работы с AI"
-              />
-            }
+            element={<DocumentsPage />}
           />
 
           <Route

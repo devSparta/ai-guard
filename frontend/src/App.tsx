@@ -13,6 +13,7 @@ import { SecurityEventsPage } from '@/pages/SecurityEventsPage'
 import { SecurityEventDetailsPage } from '@/pages/SecurityEventDetailsPage'
 import { PoliciesPage } from '@/pages/PoliciesPage'
 import { DocumentsPage } from '@/pages/DocumentsPage'
+import { ApprovalsPage } from '@/pages/ApprovalsPage'
 
 import { DemoProfileProvider } from '@/features/auth/DemoProfileProvider'
 import { RequireSecurityAccess } from '@/features/auth/RequireSecurityAccess'
@@ -56,12 +57,7 @@ function App() {
 
           <Route
             path="/approvals"
-            element={
-              <PlaceholderPage
-                title="Согласования"
-                description="Подтверждение и рассмотрение действий"
-              />
-            }
+            element={<ApprovalsPage />}
           />
 
           {/* Раздел безопасности */}

@@ -3,61 +3,62 @@ package policy
 import (
 	"context"
 
-	"ai-guard/internal/security"
+	"github.com/your-team/ai-guard/backend/internal/domain"
 )
 
-// ToolEvaluator определяет интерфейс проверки разрешений на вызов инструментов AI-агента.
-type ToolEvaluator interface {
-	EvaluateTool(ctx context.Context, userID int64, tool string, args map[string]any) (security.Decision, error)
+// Engine оценивает активные политики безопасности и разрешения инструментов.
+type Engine struct {
+	restrictedTools map[string]domain.SecurityDecision
 }
 
-// Engine реализует проверку политик безопасности при вызове инструментов.
-type Engine struct{}
-
-// NewEngine создает экземпляр движка политик.
+// NewEngine создает экземпляр PolicyEngine со списком ограниченных инструментов.
 func NewEngine() *Engine {
-	return &Engine{}
+	return &Engine{
+		restrictedTools: map[string]domain.SecurityDecision{
+			"delete_database": domain.SecurityDecisionBlock,
+			"exec_shell":      domain.SecurityDecisionBlock,
+			"send_email":      domain.SecurityDecisionRequireConfirmation,
+		},
+	}
 }
 
-// EvaluateTool проверяет, разрешен ли вызов указанного инструмента.
-func (e *Engine) EvaluateTool(ctx context.Context, userID int64, tool string, args map[string]any) (security.Decision, error) {
-	if tool == "delete_database" || tool == "exec_shell" {
-		return security.DecisionBlock, nil
+// ApplyPolicies проверяет, переопределяет ли какая-либо включенная политика базовое решение.
+func (e *Engine) ApplyPolicies(results []domain.DetectionResult, policies []domain.Policy, defaultDecision domain.SecurityDecision) domain.SecurityDecision {
+	decision := defaultDecision
+	for _, r := range results {
+		if !r.Matched {
+			continue
+		}
+		for _, p := range policies {
+			if p.Enabled && p.Category == r.Category {
+				if decisionPriority(p.Decision) > decisionPriority(decision) {
+					decision = p.Decision
+				}
+			}
+		}
 	}
-	return security.DecisionAllow, nil
+	return decision
 }
 
-// ToolRiskDetector оценивает риск вызова внешних инструментов (реализует security.Detector).
-type ToolRiskDetector struct {
-	policy ToolEvaluator
+// EvaluateTool проверяет права доступа при вызове инструмента AI-агентом.
+func (e *Engine) EvaluateTool(ctx context.Context, toolName string) domain.SecurityDecision {
+	if dec, exists := e.restrictedTools[toolName]; exists {
+		return dec
+	}
+	return domain.SecurityDecisionAllow
 }
 
-// NewToolRiskDetector создает детектор рисков инструментов.
-func NewToolRiskDetector(p ToolEvaluator) *ToolRiskDetector {
-	return &ToolRiskDetector{policy: p}
-}
-
-// Analyze проверяет безопасность запрашиваемого инструмента.
-func (d *ToolRiskDetector) Analyze(ctx context.Context, in security.SecurityInput) (security.DetectionResult, error) {
-	if d.policy == nil || in.Source == "" {
-		return security.DetectionResult{Detector: "ToolRiskDetector", Score: 0, Action: security.DecisionAllow}, nil
+func decisionPriority(d domain.SecurityDecision) int {
+	switch d {
+	case domain.SecurityDecisionBlock:
+		return 5
+	case domain.SecurityDecisionReview:
+		return 4
+	case domain.SecurityDecisionRequireConfirmation:
+		return 3
+	case domain.SecurityDecisionAllowWithMasking:
+		return 2
+	default:
+		return 1
 	}
-
-	decision, err := d.policy.EvaluateTool(ctx, in.UserID, in.Source, nil)
-	if err != nil {
-		return security.DetectionResult{}, err
-	}
-
-	score := 0
-	if decision == security.DecisionBlock {
-		score = 100
-	} else if decision == security.DecisionConfirm {
-		score = 60
-	}
-
-	return security.DetectionResult{
-		Detector: "ToolRiskDetector",
-		Score:    score,
-		Action:   decision,
-	}, nil
 }

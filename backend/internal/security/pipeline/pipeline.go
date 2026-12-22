@@ -6,23 +6,23 @@ import (
 	"strings"
 	"time"
 
-	"ai-guard/internal/security"
-	"ai-guard/internal/security/risk"
+	"github.com/your-team/ai-guard/backend/internal/domain"
+	"github.com/your-team/ai-guard/backend/internal/security/policy"
+	"github.com/your-team/ai-guard/backend/internal/security/risk"
 )
 
 type detectionTask struct {
 	ctx      context.Context
-	detector security.Detector
-	input    security.SecurityInput
+	detector domain.Detector
+	input    domain.SecurityInput
 	resultCh chan<- taskOutcome
 }
 
 type taskOutcome struct {
-	result security.DetectionResult
+	result domain.DetectionResult
 	err    error
 }
 
-// workerPool реализует архитектурный паттерн Worker Pool для ограничения параллелизма.
 type workerPool struct {
 	tasks chan detectionTask
 }
@@ -48,22 +48,23 @@ func (wp *workerPool) submit(task detectionTask) {
 	wp.tasks <- task
 }
 
-// SecurityPipeline координирует параллельный запуск детекторов и оценку риска.
+// SecurityPipeline реализует интерфейс domain.Pipeline для параллельной проверки сообщений.
 type SecurityPipeline struct {
-	detectors []security.Detector
+	detectors []domain.Detector
 	risk      *risk.Engine
+	policy    *policy.Engine
 	timeout   time.Duration
 	pool      *workerPool
 }
 
 // NewSecurityPipeline создает конвейер безопасности с фиксированным пулом воркеров.
-//
-// Параметры:
-//   - detectors: список активных детекторов;
-//   - riskEngine: движок расчета итогового риска;
-//   - timeout: максимальное время ожидания анализа;
-//   - workers: размер пула воркеров (паттерн Worker Pool).
-func NewSecurityPipeline(detectors []security.Detector, riskEngine *risk.Engine, timeout time.Duration, workers int) *SecurityPipeline {
+func NewSecurityPipeline(
+	detectors []domain.Detector,
+	riskEngine *risk.Engine,
+	policyEngine *policy.Engine,
+	timeout time.Duration,
+	workers int,
+) *SecurityPipeline {
 	if workers <= 0 {
 		workers = 4
 	}
@@ -73,15 +74,16 @@ func NewSecurityPipeline(detectors []security.Detector, riskEngine *risk.Engine,
 	return &SecurityPipeline{
 		detectors: detectors,
 		risk:      riskEngine,
+		policy:    policyEngine,
 		timeout:   timeout,
 		pool:      newWorkerPool(workers, workers*4),
 	}
 }
 
-// Run выполняет проверку входных данных всеми детекторами через Worker Pool.
-func (p *SecurityPipeline) Run(ctx context.Context, in security.SecurityInput) (security.PipelineResult, error) {
+// Run выполняет проверку входных данных всеми детекторами через Worker Pool с учётом политик.
+func (p *SecurityPipeline) Run(ctx context.Context, in domain.SecurityInput, policies []domain.Policy) (domain.Scan, error) {
 	if len(p.detectors) == 0 {
-		return security.PipelineResult{}, errors.New("security pipeline: no detectors configured")
+		return domain.Scan{}, errors.New("security pipeline: no detectors configured")
 	}
 
 	runCtx, cancel := context.WithTimeout(ctx, p.timeout)
@@ -97,14 +99,14 @@ func (p *SecurityPipeline) Run(ctx context.Context, in security.SecurityInput) (
 		})
 	}
 
-	results := make([]security.DetectionResult, 0, len(p.detectors))
+	results := make([]domain.DetectionResult, 0, len(p.detectors))
 	for i := 0; i < len(p.detectors); i++ {
 		select {
 		case <-runCtx.Done():
-			return security.PipelineResult{}, runCtx.Err()
+			return domain.Scan{}, runCtx.Err()
 		case out := <-outcomes:
 			if out.err != nil {
-				return security.PipelineResult{}, out.err
+				return domain.Scan{}, out.err
 			}
 			results = append(results, out.result)
 		}
@@ -112,63 +114,30 @@ func (p *SecurityPipeline) Run(ctx context.Context, in security.SecurityInput) (
 
 	riskScore := p.risk.Calculate(results)
 	decision := p.risk.Decide(riskScore)
-	maskedText := maskFindings(in.Text, results)
+	if p.policy != nil {
+		decision = p.policy.ApplyPolicies(results, policies, decision)
+	}
 
-	return security.PipelineResult{
-		Results:    results,
-		Risk:       riskScore,
-		Decision:   decision,
-		MaskedText: maskedText,
+	safeText := maskSensitiveData(in.Text, results)
+
+	return domain.Scan{
+		SecurityResult: domain.SecurityResult{
+			Decision:   decision,
+			RiskScore:  riskScore,
+			Detections: results,
+		},
+		SafeText: safeText,
 	}, nil
 }
 
-func maskFindings(text string, results []security.DetectionResult) string {
-	masked := text
-	for _, res := range results {
-		if res.Detector == "DLPDetector" || res.Detector == "SecretDetector" {
-			for _, f := range res.Findings {
-				masked = strings.ReplaceAll(masked, f.Fragment, "[REDACTED]")
+func maskSensitiveData(text string, results []domain.DetectionResult) string {
+	safe := text
+	for _, r := range results {
+		if r.Matched && (r.Detector == "dlp" || r.Detector == "secrets") {
+			for _, m := range r.Matches {
+				safe = strings.ReplaceAll(safe, m, "[REDACTED]")
 			}
 		}
 	}
-	return masked
-}
-
-// InputScanner отвечает за проверку входящих сообщений пользователя.
-type InputScanner struct {
-	pipeline *SecurityPipeline
-}
-
-// NewInputScanner создает сканер входящего трафика.
-func NewInputScanner(pipeline *SecurityPipeline) *InputScanner {
-	return &InputScanner{pipeline: pipeline}
-}
-
-// Scan проверяет текст пользователя перед отправкой в LLM.
-func (s *InputScanner) Scan(ctx context.Context, text string, userID int64) (security.PipelineResult, error) {
-	return s.pipeline.Run(ctx, security.SecurityInput{
-		Text:      text,
-		Source:    "user_chat",
-		Direction: security.DirectionInput,
-		UserID:    userID,
-	})
-}
-
-// OutputScanner отвечает за проверку ответов языковой модели перед показом пользователю.
-type OutputScanner struct {
-	pipeline *SecurityPipeline
-}
-
-// NewOutputScanner создает сканер исходящего трафика.
-func NewOutputScanner(pipeline *SecurityPipeline) *OutputScanner {
-	return &OutputScanner{pipeline: pipeline}
-}
-
-// Scan проверяет сгенерированный ответ LLM на утечки и опасный контент.
-func (s *OutputScanner) Scan(ctx context.Context, text string) (security.PipelineResult, error) {
-	return s.pipeline.Run(ctx, security.SecurityInput{
-		Text:      text,
-		Source:    "llm_response",
-		Direction: security.DirectionOutput,
-	})
+	return safe
 }

@@ -1,27 +1,20 @@
 package risk
 
-import "ai-guard/internal/security"
+import "github.com/your-team/ai-guard/backend/internal/domain"
 
-const maxRiskValue = 100
+const maxRiskScore = 100
 
 // Thresholds задает пороговые значения баллов для принятия решений.
 type Thresholds struct {
-	Log    int
+	Mask   int
 	Review int
 	Block  int
 }
 
-// Weights задает весовые коэффициенты для различных категорий угроз.
-type Weights struct {
-	Injection       float64
-	Jailbreak       float64
-	DLP             float64
-	Secret          float64
-	ToolRisk        float64
-	PolicyViolation float64
-}
+// Weights задает весовые коэффициенты для категорий угроз.
+type Weights map[domain.ThreatCategory]float64
 
-// Engine вычисляет интегральный уровень риска и формирует итоговый вердикт.
+// Engine вычисляет интегральный уровень риска и формирует базовый вердикт.
 type Engine struct {
 	weights    Weights
 	thresholds Thresholds
@@ -35,77 +28,61 @@ func NewEngine(weights Weights, thresholds Thresholds) *Engine {
 	}
 }
 
-// DefaultEngine возвращает RiskEngine с рекомендованными настройками по умолчанию.
+// DefaultEngine возвращает RiskEngine с настройками по умолчанию.
 func DefaultEngine() *Engine {
 	return NewEngine(
 		Weights{
-			Injection:       1.0,
-			Jailbreak:       1.0,
-			DLP:             0.8,
-			Secret:          1.0,
-			ToolRisk:        1.0,
-			PolicyViolation: 0.9,
+			domain.ThreatPromptInjection:          1.0,
+			domain.ThreatJailbreak:                1.0,
+			domain.ThreatSystemPromptExfiltration: 1.0,
+			domain.ThreatSecretLeak:               1.0,
+			domain.ThreatUnsafeToolCall:           1.0,
+			domain.ThreatSensitiveDataLeak:        0.9,
+			domain.ThreatPIILeak:                  0.9,
+			domain.ThreatPolicyViolation:          0.85,
 		},
 		Thresholds{
-			Log:    20,
-			Review: 50,
-			Block:  80,
+			Mask:   45,
+			Review: 70,
+			Block:  85,
 		},
 	)
 }
 
-// Calculate агрегирует результаты всех детекторов в единый RiskScore (0-100).
-func (re *Engine) Calculate(results []security.DetectionResult) security.RiskScore {
-	components := make(map[string]int, len(results))
-	var weightedMax float64
-
-	for _, res := range results {
-		components[res.Detector] = res.Score
-		weight := re.weightForDetector(res.Detector)
-		weighted := float64(res.Score) * weight
-		if weighted > weightedMax {
-			weightedMax = weighted
+// Calculate вычисляет интегральный балл риска (0-100) по результатам работы детекторов.
+func (re *Engine) Calculate(results []domain.DetectionResult) int {
+	var maxWeighted float64
+	for _, r := range results {
+		if !r.Matched {
+			continue
+		}
+		weight, ok := re.weights[r.Category]
+		if !ok {
+			weight = 1.0
+		}
+		weighted := float64(r.Score) * weight
+		if weighted > maxWeighted {
+			maxWeighted = weighted
 		}
 	}
 
-	finalScore := int(weightedMax)
-	if finalScore > maxRiskValue {
-		finalScore = maxRiskValue
+	score := int(maxWeighted)
+	if score > maxRiskScore {
+		score = maxRiskScore
 	}
-
-	return security.RiskScore{
-		Value:      finalScore,
-		Components: components,
-	}
+	return score
 }
 
-// Decide сопоставляет итоговый RiskScore с пороговыми значениями и возвращает Decision.
-func (re *Engine) Decide(score security.RiskScore) security.Decision {
+// Decide сопоставляет итоговый балл риска с порогами и возвращает SecurityDecision.
+func (re *Engine) Decide(score int) domain.SecurityDecision {
 	switch {
-	case score.Value >= re.thresholds.Block:
-		return security.DecisionBlock
-	case score.Value >= re.thresholds.Review:
-		return security.DecisionReview
-	case score.Value >= re.thresholds.Log:
-		return security.DecisionLog
+	case score >= re.thresholds.Block:
+		return domain.SecurityDecisionBlock
+	case score >= re.thresholds.Review:
+		return domain.SecurityDecisionReview
+	case score >= re.thresholds.Mask:
+		return domain.SecurityDecisionAllowWithMasking
 	default:
-		return security.DecisionAllow
-	}
-}
-
-func (re *Engine) weightForDetector(detectorName string) float64 {
-	switch detectorName {
-	case "PromptInjectionDetector":
-		return re.weights.Injection
-	case "JailbreakDetector":
-		return re.weights.Jailbreak
-	case "DLPDetector":
-		return re.weights.DLP
-	case "SecretDetector":
-		return re.weights.Secret
-	case "ToolRiskDetector":
-		return re.weights.ToolRisk
-	default:
-		return re.weights.PolicyViolation
+		return domain.SecurityDecisionAllow
 	}
 }

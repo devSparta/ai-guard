@@ -1,90 +1,58 @@
 package security
 
 import (
-	"context"
 	"regexp"
+
+	"github.com/your-team/ai-guard/backend/internal/domain"
 )
 
-type Decision string
-
-const (
-	DecisionAllow   Decision = "ALLOW"
-	DecisionLog     Decision = "LOG"
-	DecisionConfirm Decision = "CONFIRM"
-	DecisionReview  Decision = "REVIEW"
-	DecisionBlock   Decision = "BLOCK"
-)
-
-type Direction string
-
-const (
-	DirectionInput  Direction = "INPUT"
-	DirectionOutput Direction = "OUTPUT"
-)
-
-type SecurityInput struct {
-	Text      string
-	Source    string
-	Direction Direction
-	UserID    int64
-}
-
-type Finding struct {
-	Type     string
-	Fragment string
-	Position int
-}
-
-type DetectionResult struct {
-	Detector string
-	Score    int // Оценка риска от 0 до 100
-	Action   Decision
-	Findings []Finding
-}
-
-
-type RiskScore struct {
-	Value      int            // Итоговый балл от 0 до 100
-	Components map[string]int // Баллы по каждому детектору
-}
-
-type PipelineResult struct {
-	Results    []DetectionResult
-	Risk       RiskScore
-	Decision   Decision
-	MaskedText string
-}
-
-type Detector interface {
-	Analyze(ctx context.Context, in SecurityInput) (DetectionResult, error)
-}
-
+// Rule задает правило поиска угроз по регулярному выражению.
 type Rule struct {
-	Name    string
-	Pattern *regexp.Regexp
-	Score   int
+	Name       string
+	ReasonCode string
+	Category   domain.ThreatCategory
+	Pattern    *regexp.Regexp
+	Score      int
+	Confidence float64
 }
 
+// MatchResult хранит найденные фрагменты, максимальный балл, уверенность и код причины.
+type MatchResult struct {
+	Fragments  []string
+	MaxScore   int
+	Confidence float64
+	Category   domain.ThreatCategory
+	ReasonCode string
+}
+
+// RegexMatcher выполняет поиск совпадений по списку регулярных выражений.
 type RegexMatcher struct {
 	Rules []Rule
 }
 
-func (m *RegexMatcher) FindMatches(text string) ([]Finding, int) {
-	var findings []Finding
-	maxScore := 0
+// FindMatches проверяет текст по правилам и возвращает агрегированный результат.
+func (m *RegexMatcher) FindMatches(text string) MatchResult {
+	var res MatchResult
 
 	for _, rule := range m.Rules {
-		locs := rule.Pattern.FindAllStringIndex(text, -1)
-		for _, loc := range locs {
-			findings = append(findings, Finding{
-				Type:     rule.Name,
-				Fragment: text[loc[0]:loc[1]],
-				Position: loc[0],
-			})
-			if rule.Score > maxScore {
-				maxScore = rule.Score
+		matches := rule.Pattern.FindAllString(text, -1)
+		if len(matches) > 0 {
+			res.Fragments = append(res.Fragments, matches...)
+			if rule.Score > res.MaxScore {
+				res.MaxScore = rule.Score
+				res.Confidence = rule.Confidence
+				res.Category = rule.Category
+				res.ReasonCode = rule.ReasonCode
 			}
 		}
 	}
-	return findings, maxScore
+	return res
+}
+
+// MaskEvidence скрывает часть чувствительной строки для безопасного сохранения в Evidence.
+func MaskEvidence(secret string) string {
+	if len(secret) <= 6 {
+		return "***"
+	}
+	return secret[:3] + "****" + secret[len(secret)-2:]
 }

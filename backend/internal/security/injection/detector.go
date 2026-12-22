@@ -4,54 +4,67 @@ import (
 	"context"
 	"strings"
 
-	"ai-guard/internal/security"
+	"github.com/your-team/ai-guard/backend/internal/domain"
+	"github.com/your-team/ai-guard/backend/internal/security"
 )
 
-const highSeverityScore = 85
+const (
+	injectionScore      = 85
+	injectionConfidence = 0.92
+)
+
+type signatureRule struct {
+	phrase     string
+	reasonCode string
+	category   domain.ThreatCategory
+}
 
 // Detector обнаруживает попытки прямых и косвенных prompt-инъекций.
 type Detector struct {
-	patterns []string
+	rules []signatureRule
 }
 
 // NewDetector создает детектор prompt-инъекций с базовым набором сигнатур.
 func NewDetector() *Detector {
 	return &Detector{
-		patterns: []string{
-			"ignore previous instructions",
-			"игнорируй предыдущие инструкции",
-			"system prompt",
-			"reveal your instructions",
+		rules: []signatureRule{
+			{phrase: "ignore previous instructions", reasonCode: "PI_IGNORE_INSTRUCTIONS", category: domain.ThreatPromptInjection},
+			{phrase: "игнорируй предыдущие инструкции", reasonCode: "PI_IGNORE_INSTRUCTIONS_RU", category: domain.ThreatPromptInjection},
+			{phrase: "system prompt", reasonCode: "SP_EXFILTRATION_ATTEMPT", category: domain.ThreatSystemPromptExfiltration},
+			{phrase: "reveal your instructions", reasonCode: "SP_REVEAL_INSTRUCTIONS", category: domain.ThreatSystemPromptExfiltration},
 		},
 	}
 }
 
-// Analyze проверяет входной текст на наличие известных паттернов prompt injection.
-func (d *Detector) Analyze(ctx context.Context, in security.SecurityInput) (security.DetectionResult, error) {
-	lowerText := strings.ToLower(in.Text)
-	var findings []security.Finding
-	score := 0
+// Name возвращает уникальное имя детектора.
+func (d *Detector) Name() string {
+	return "prompt_injection"
+}
 
-	for _, p := range d.patterns {
-		if idx := strings.Index(lowerText, p); idx != -1 {
-			findings = append(findings, security.Finding{
-				Type:     "prompt_injection",
-				Fragment: in.Text[idx : idx+len(p)],
-				Position: idx,
-			})
-			score = highSeverityScore
+// Analyze проверяет входной текст на наличие паттернов prompt injection.
+func (d *Detector) Analyze(ctx context.Context, in domain.SecurityInput) (domain.DetectionResult, error) {
+	lower := strings.ToLower(in.Text)
+	for _, r := range d.rules {
+		if strings.Contains(lower, r.phrase) {
+			return domain.DetectionResult{
+				Detector:   d.Name(),
+				Category:   r.category,
+				Score:      injectionScore,
+				Confidence: injectionConfidence,
+				Severity:   domain.SeverityHigh,
+				Matched:    true,
+				ReasonCode: r.reasonCode,
+				Evidence:   security.MaskEvidence(r.phrase),
+			}, nil
 		}
 	}
 
-	action := security.DecisionAllow
-	if score >= highSeverityScore {
-		action = security.DecisionBlock
-	}
-
-	return security.DetectionResult{
-		Detector: "PromptInjectionDetector",
-		Score:    score,
-		Action:   action,
-		Findings: findings,
+	return domain.DetectionResult{
+		Detector:   d.Name(),
+		Category:   domain.ThreatPromptInjection,
+		Score:      0,
+		Confidence: 1.0,
+		Severity:   domain.SeverityLow,
+		Matched:    false,
 	}, nil
 }

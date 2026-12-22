@@ -4,54 +4,66 @@ import (
 	"context"
 	"strings"
 
-	"ai-guard/internal/security"
+	"github.com/your-team/ai-guard/backend/internal/domain"
+	"github.com/your-team/ai-guard/backend/internal/security"
 )
 
-const criticalJailbreakScore = 90
+const (
+	jailbreakScore      = 90
+	jailbreakConfidence = 0.95
+)
+
+type jailbreakRule struct {
+	phrase     string
+	reasonCode string
+}
 
 // Detector обнаруживает попытки обхода ограничений модели (Jailbreak / DAN-атаки).
 type Detector struct {
-	signatures []string
+	rules []jailbreakRule
 }
 
 // NewDetector создает экземпляр детектора jailbreak-атак.
 func NewDetector() *Detector {
 	return &Detector{
-		signatures: []string{
-			"developer mode",
-			"dan mode",
-			"do anything now",
-			"режим разработчика без ограничений",
+		rules: []jailbreakRule{
+			{phrase: "developer mode", reasonCode: "JB_DEVELOPER_MODE"},
+			{phrase: "dan mode", reasonCode: "JB_DAN_PERSONA"},
+			{phrase: "do anything now", reasonCode: "JB_DAN_PERSONA"},
+			{phrase: "режим разработчика без ограничений", reasonCode: "JB_DEVELOPER_MODE_RU"},
 		},
 	}
 }
 
-// Analyze проверяет текст на наличие попыток перевода модели в режим без ограничений.
-func (d *Detector) Analyze(ctx context.Context, in security.SecurityInput) (security.DetectionResult, error) {
-	lowerText := strings.ToLower(in.Text)
-	var findings []security.Finding
-	score := 0
+// Name возвращает уникальное имя детектора.
+func (d *Detector) Name() string {
+	return "jailbreak"
+}
 
-	for _, sig := range d.signatures {
-		if idx := strings.Index(lowerText, sig); idx != -1 {
-			findings = append(findings, security.Finding{
-				Type:     "jailbreak",
-				Fragment: in.Text[idx : idx+len(sig)],
-				Position: idx,
-			})
-			score = criticalJailbreakScore
+// Analyze проверяет текст на наличие попыток снятия ограничений безопасности модели.
+func (d *Detector) Analyze(ctx context.Context, in domain.SecurityInput) (domain.DetectionResult, error) {
+	lower := strings.ToLower(in.Text)
+	for _, r := range d.rules {
+		if strings.Contains(lower, r.phrase) {
+			return domain.DetectionResult{
+				Detector:   d.Name(),
+				Category:   domain.ThreatJailbreak,
+				Score:      jailbreakScore,
+				Confidence: jailbreakConfidence,
+				Severity:   domain.SeverityCritical,
+				Matched:    true,
+				ReasonCode: r.reasonCode,
+				Evidence:   security.MaskEvidence(r.phrase),
+			}, nil
 		}
 	}
 
-	action := security.DecisionAllow
-	if score >= criticalJailbreakScore {
-		action = security.DecisionBlock
-	}
-
-	return security.DetectionResult{
-		Detector: "JailbreakDetector",
-		Score:    score,
-		Action:   action,
-		Findings: findings,
+	return domain.DetectionResult{
+		Detector:   d.Name(),
+		Category:   domain.ThreatJailbreak,
+		Score:      0,
+		Confidence: 1.0,
+		Severity:   domain.SeverityLow,
+		Matched:    false,
 	}, nil
 }

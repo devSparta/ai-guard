@@ -20,12 +20,11 @@ import (
 )
 
 func Build(ctx context.Context, c config.Config) (*http.Server, func(), error) {
-	if !c.Fixture {
-		return nil, nil, fmt.Errorf("security pipeline is not connected")
-	}
-
-	return BuildWithPipeline(ctx, c, func(*optimizer.Limits) (domain.Pipeline, error) {
-		return Fixture{}, nil
+	return BuildWithPipeline(ctx, c, func(limits *optimizer.Limits) (domain.Pipeline, error) {
+		if c.Fixture {
+			return Fixture{}, nil
+		}
+		return newSecurityPipeline(limits, c.Problem.W), nil
 	})
 }
 
@@ -78,10 +77,23 @@ func BuildWithPipeline(
 		return nil, nil, err
 	}
 
+	runtime, err := newRuntime(model, store, engine, c.AgentStateKey, c.Fixture)
+	if err != nil {
+		pool.Close()
+		return nil, nil, err
+	}
+
+	checkpoints, err := chat.NewCheckpointCipher(c.AgentStateKey)
+	if err != nil {
+		pool.Close()
+		return nil, nil, err
+	}
+
 	chatService := chat.Service{
 		DB:           store,
 		Pipeline:     engine,
-		Model:        model,
+		Agent:        runtime,
+		Checkpoints:  checkpoints,
 		StoreContent: c.Store,
 		Key:          c.Tokens.Key,
 	}

@@ -40,7 +40,7 @@ func (s Store) History(
 	}
 
 	q := `
-		SELECT id, client_id AS client_message_id, prompt, result, created_at
+		SELECT id, client_id AS client_message_id, prompt, api_reply(result) AS result, created_at
 		FROM requests
 		WHERE org = $1 AND actor = $2 AND session_id = $3
 		  AND result IS NOT NULL

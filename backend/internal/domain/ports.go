@@ -69,9 +69,11 @@ type Message struct {
 }
 
 type Pending struct {
-	ID      string           `json:"id"`
-	Kind    SecurityDecision `json:"kind"`
-	Expires time.Time        `json:"expires_at"`
+	ToolName string           `json:"tool_name,omitempty"`
+	ActionID string           `json:"action_id,omitempty"`
+	ID       string           `json:"id"`
+	Kind     SecurityDecision `json:"kind"`
+	Expires  time.Time        `json:"expires_at"`
 }
 
 type Reply struct {

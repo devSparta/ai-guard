@@ -16,7 +16,7 @@ type Store struct{ Pool *pgxpool.Pool }
 
 const eventFields = `
 	SELECT id, actor AS user_id, request_id, trace_id,
-	       source AS source_type, security, created_at
+	       source AS source_type, api_security(security) AS security, created_at
 	FROM security_events
 	WHERE org = $1
 `
@@ -30,7 +30,7 @@ func (s Store) List(
 	args := []any{a.Org}
 	q := eventFields
 	if decision != "" {
-		q += ` AND security ->> 'decision' = $2`
+		q += ` AND api_security(security) ->> 'decision' = $2`
 		args = append(args, decision)
 	}
 
@@ -51,8 +51,8 @@ func (s Store) Stats(ctx context.Context, a domain.Actor) (json.RawMessage, erro
 	err := s.Pool.QueryRow(ctx, `
 		SELECT jsonb_build_object(
 		    'total', count(*),
+		    'allowed', count(*) FILTER (WHERE api_security(security) ->> 'decision' = 'ALLOW'),
 		    'blocked', count(*) FILTER (WHERE security ->> 'decision' = 'BLOCK'),
-		    'masked', count(*) FILTER (WHERE security ->> 'decision' = 'ALLOW_WITH_MASKING'),
 		    'review', count(*) FILTER (WHERE security ->> 'decision' = 'REVIEW'),
 		    'confirmation', count(*) FILTER (WHERE security ->> 'decision' = 'REQUIRE_CONFIRMATION')
 		)

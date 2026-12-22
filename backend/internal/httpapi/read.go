@@ -61,7 +61,12 @@ func (s Server) securityEvents(r *http.Request, a domain.Actor) (any, error) {
 		return nil, err
 	}
 
-	items, err := s.DB.Events.List(r.Context(), a, p, r.URL.Query().Get("decision"))
+	decision := domain.SecurityDecision(r.URL.Query().Get("decision"))
+	if decision != "" && !decision.Valid() {
+		return nil, invalid
+	}
+
+	items, err := s.DB.Events.List(r.Context(), a, p, string(decision))
 	return obj{"items": items}, err
 }
 

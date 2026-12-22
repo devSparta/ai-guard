@@ -25,7 +25,8 @@ func NewLimits(x Allocation) (*Limits, error) {
 
 type limited struct {
 	domain.Detector
-	slots chan struct{}
+	limits *Limits
+	index  int
 }
 
 func (l *Limits) Bind(i int, d domain.Detector) (domain.Detector, error) {
@@ -33,24 +34,35 @@ func (l *Limits) Bind(i int, d domain.Detector) (domain.Detector, error) {
 		return nil, errors.New("invalid detector binding")
 	}
 
-	return limited{d, l.slots[i]}, nil
+	return limited{d, l, i}, nil
 }
 
 func (d limited) Analyze(
 	ctx context.Context,
 	in domain.SecurityInput,
 ) (domain.DetectionResult, error) {
-	select {
-	case d.slots <- struct{}{}:
-		defer func() { <-d.slots }()
-
-	case <-ctx.Done():
-		return domain.DetectionResult{}, ctx.Err()
-	}
-
-	if err := ctx.Err(); err != nil {
+	release, err := d.limits.Acquire(ctx, d.index)
+	if err != nil {
 		return domain.DetectionResult{}, err
 	}
+	defer release()
 
 	return d.Detector.Analyze(ctx, in)
+}
+
+func (l *Limits) Acquire(ctx context.Context, index int) (func(), error) {
+	if index < 0 || index >= len(l.slots) {
+		return nil, errors.New("invalid detector index")
+	}
+	select {
+	case l.slots[index] <- struct{}{}:
+		release := func() { <-l.slots[index] }
+		if err := ctx.Err(); err != nil {
+			release()
+			return nil, err
+		}
+		return release, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }

@@ -14,11 +14,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/your-team/ai-guard/backend/internal/agent"
 	"github.com/your-team/ai-guard/backend/internal/auth"
 	"github.com/your-team/ai-guard/backend/internal/chat"
 	"github.com/your-team/ai-guard/backend/internal/database"
 	"github.com/your-team/ai-guard/backend/internal/domain"
 	"github.com/your-team/ai-guard/backend/internal/llm"
+	"github.com/your-team/ai-guard/backend/internal/toolguard"
 )
 
 type Server struct {
@@ -60,9 +62,15 @@ func failure(e error) problem {
 		return problem{409, "CONFLICT", "duplicate or conflicting operation"}
 	case errors.Is(e, llm.ErrRateLimited):
 		return tooMany
-	case errors.Is(e, llm.ErrUnavailable):
+	case errors.Is(e, agent.ErrInvalidState):
+		return problem{409, "CONFLICT", "invalid or expired agent state"}
+	case errors.Is(e, agent.ErrEmptyAnswer),
+		errors.Is(e, agent.ErrStepLimit),
+		errors.Is(e, agent.ErrStateTooLarge),
+		errors.Is(e, llm.ErrInvalidRequest),
+		errors.Is(e, llm.ErrUnavailable):
 		return problem{502, "LLM_UNAVAILABLE", "model unavailable"}
-	case errors.Is(e, chat.ErrScan):
+	case errors.Is(e, agent.ErrScan), errors.Is(e, toolguard.ErrPolicyUnavailable), errors.Is(e, chat.ErrScan):
 		return problem{503, "INTERNAL_ERROR", "security check failed"}
 	case errors.Is(e, context.DeadlineExceeded):
 		return problem{504, "INTERNAL_ERROR", "processing deadline exceeded"}

@@ -44,3 +44,25 @@ const (
 	ThreatExcessivePrivilege       ThreatCategory = "EXCESSIVE_PRIVILEGE"
 	ThreatUntrustedContent         ThreatCategory = "UNTRUSTED_CONTENT"
 )
+
+func (d SecurityDecision) Valid() bool {
+	switch d {
+	case SecurityDecisionAllow, SecurityDecisionBlock, SecurityDecisionReview, SecurityDecisionRequireConfirmation:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s Scan) Valid() bool {
+	if !s.Decision.Valid() || s.RiskScore < 0 || s.RiskScore > 100 || s.SafeText != "" {
+		return false
+	}
+
+	switch s.Severity {
+	case SeverityLow, SeverityMedium, SeverityHigh, SeverityCritical:
+		return true
+	default:
+		return false
+	}
+}

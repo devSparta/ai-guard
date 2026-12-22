@@ -2,7 +2,9 @@
 
 ## SecurityDecision
 
-`ALLOW`, `ALLOW_WITH_MASKING`, `REQUIRE_CONFIRMATION`, `REVIEW`, `BLOCK`.
+`ALLOW`, `REQUIRE_CONFIRMATION`, `REVIEW`, `BLOCK`.
+
+API версии 2.0 сохраняет путь `/api/v1`. Новые проверки допускают только четыре решения из списка выше. Исторические результаты с преобразованием текста API возвращает как `ALLOW` с причиной `LEGACY_MASKED`. Исходные записи остаются в базе без изменений.
 
 ## Severity
 

@@ -34,6 +34,14 @@ func (d limitedDetector) Analyze(ctx context.Context, in security.SecurityInput)
 
 type securityPipeline struct{ engine *pipeline.SecurityPipeline }
 
+func NewDetectorPipeline(plan optimizer.Allocation) (domain.Pipeline, error) {
+	limits, err := optimizer.NewLimits(plan)
+	if err != nil {
+		return nil, err
+	}
+	return newSecurityPipeline(limits, plan[0]+plan[1]+plan[2]), nil
+}
+
 func newSecurityPipeline(limits *optimizer.Limits, workers int) securityPipeline {
 	detectors := []security.Detector{
 		limitedDetector{injection.NewDetector(), limits, 0},

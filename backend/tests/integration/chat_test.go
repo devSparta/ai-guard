@@ -20,6 +20,7 @@ import (
 	"github.com/your-team/ai-guard/backend/internal/auth"
 	"github.com/your-team/ai-guard/backend/internal/config"
 	"github.com/your-team/ai-guard/backend/internal/domain"
+	"github.com/your-team/ai-guard/backend/internal/llm"
 	"github.com/your-team/ai-guard/backend/internal/optimizer"
 )
 
@@ -136,12 +137,41 @@ func TestChatRuntime(t *testing.T) {
 			t.Fatal("duplicate approval")
 		}
 
-		route := "/approvals/" + pending.ID + "/decision"
+		resource := "/approvals/" + pending.ID
+		call(resource+"/resume", user, body{}, 409, nil)
+		var details body
+		call(resource, user, nil, 200, &details)
+		if details["status"] != "PENDING" || details["risk_score"] == nil || details["can_resume"] != false {
+			t.Fatal("incorrect pending state")
+		}
+		if tc.text == "[demo:email]" {
+			preview := details["preview"].(map[string]any)
+			if preview["to"] != "demo@example.com" || preview["subject"] != "AI Guard" || len(preview) != 2 {
+				t.Fatal("unsafe or missing preview")
+			}
+			call(resource, admin, nil, 404, nil)
+		}
+		route := resource + "/decision"
 		approve := body{"decision": "APPROVED"}
 		call(route, tc.wrong, approve, 404, nil)
 		call(route, tc.approver, approve, 200, nil)
 		call(route, tc.approver, approve, 409, nil)
-		if r := send(input, domain.SecurityDecisionAllow); r.Message == nil || r.Pending != nil {
+		call(resource, user, nil, 200, &details)
+		if details["can_resume"] != true {
+			t.Fatal("missing approved input")
+		}
+		if tc.kind == domain.SecurityDecisionReview {
+			call(resource+"/resume", admin, body{}, 403, nil)
+		}
+		var result domain.Reply
+		if tc.text == "[demo:email]" || tc.text == "[demo:review]" {
+			call(resource+"/resume", user, body{}, 200, &result)
+			call(resource+"/resume", user, body{}, 409, nil)
+		} else {
+			result = send(input, domain.SecurityDecisionAllow)
+		}
+
+		if result.Message == nil || result.Pending != nil || result.Security.Decision != domain.SecurityDecisionAllow {
 			t.Fatal("missing final response")
 		}
 		if r := send(input, domain.SecurityDecisionAllow); r.Message != nil || r.Pending != nil {
@@ -180,6 +210,58 @@ func TestChatRuntime(t *testing.T) {
 	}
 	call("/approvals/"+review.ID+"/decision", admin, body{"decision": "APPROVED"}, 409, nil)
 	call(path, user, expired, 409, nil)
+	call("/approvals/"+review.ID+"/resume", user, body{}, 409, nil)
+	var state body
+	call("/approvals/"+review.ID, user, nil, 200, &state)
+	if state["status"] != "EXPIRED" || state["can_resume"] != false {
+		t.Fatal("expired state")
+	}
+
+	var leaked int
+	if err := conn.QueryRow(ctx, `
+        SELECT count(*) FROM approvals ap JOIN requests r
+          ON (r.org,r.actor,r.id)=(ap.org,ap.actor,ap.request_id)
+        WHERE r.session_id=$1 AND ap.status IN ('USED','REJECTED')
+          AND (ap.input_data IS NOT NULL OR ap.resume_data IS NOT NULL)
+    `, session.ID).Scan(&leaked); err != nil || leaked != 0 {
+		t.Fatal("approval payload retained", leaked, err)
+	}
+
+	var totals map[string]int
+	call("/security/stats?scope=requests", admin, nil, 200, &totals)
+	if totals["total"] != 6 || totals["allowed"] != 4 || totals["blocked"] != 1 || totals["review"] != 1 {
+		t.Fatal("unexpected message counters", totals)
+	}
+	call("/security/stats", user, nil, 403, nil)
+	call("/security/events", user, nil, 403, nil)
+	call("/security/stats?scope=invalid", admin, nil, 400, nil)
+	for _, q := range []string{
+		"risk_min=50&risk_max=20", "risk_min=-1", "risk_max=101", "sort=random", "category=NA",
+		"severity=NONE", "from=not-a-date", "user_id=oops",
+	} {
+		call("/security/events?"+q, admin, nil, 400, nil)
+	}
+
+	var activity struct{ Items []struct{ Total int } }
+	call("/security/stats/activity?scope=requests", admin, nil, 200, &activity)
+	count := 0
+	for _, b := range activity.Items {
+		count += b.Total
+	}
+	if len(activity.Items) != 7 || count != 6 {
+		t.Fatal("incorrect weekly activity", activity)
+	}
+	call("/security/stats/activity?from=2020-01-01T00:00:00Z&to=2020-01-01T02:00:00Z&bucket=hour", admin, nil, 200, &activity)
+	if len(activity.Items) != 2 || activity.Items[0].Total != 0 {
+		t.Fatal("empty buckets")
+	}
+	for _, chart := range []string{"decisions", "severity", "categories"} {
+		var group struct{ Items []body }
+		call("/security/stats/"+chart, admin, nil, 200, &group)
+		if len(group.Items) == 0 {
+			t.Fatal("missing distribution", chart)
+		}
+	}
 
 	var legacy domain.Reply
 	err = conn.QueryRow(ctx, `
@@ -212,5 +294,84 @@ func TestChatRuntime(t *testing.T) {
 	}
 	if r := send(in, domain.SecurityDecisionAllow); r.Message == nil || r.Message.Content != "[mock] "+in.Content {
 		t.Fatal("approved output missing")
+	}
+
+	var page struct {
+		Total int
+		Items []struct {
+			Request  string `json:"request_id"`
+			User     string `json:"user_id"`
+			Security domain.SecurityResult
+		}
+	}
+	query := "/security/events?category=PII_LEAK&source_type=USER_INPUT&decision=REVIEW" +
+		"&risk_min=0&risk_max=100&sort=risk-desc&limit=1"
+	call(query, admin, nil, 200, &page)
+	if page.Total < 2 || len(page.Items) != 1 {
+		t.Fatal("category filter", page)
+	}
+	first := page.Items[0]
+	match := query + "&request_id=" + first.Request + "&user_id=" + first.User +
+		"&severity=" + string(first.Security.Severity) + "&search=" + first.Request
+	call(match, admin, nil, 200, &page)
+	if page.Total != 1 || len(page.Items) != 1 {
+		t.Fatal("combined filters", page)
+	}
+	call(query+"&offset=1000", admin, nil, 200, &page)
+	if page.Total < 2 || len(page.Items) != 0 {
+		t.Fatal("pagination total", page)
+	}
+
+	captured := make(chan []llm.Message, 12)
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var input llm.GenerateRequest
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+			http.Error(w, "invalid request", 400)
+			return
+		}
+		captured <- input.Messages
+		_ = json.NewEncoder(w).Encode(llm.GenerateResponse{Content: "ok", FinishReason: "stop"})
+	}))
+	defer model.Close()
+	t.Setenv("LLM_PROVIDER", "http")
+	t.Setenv("LLM_SERVICE_URL", model.URL)
+	t.Setenv("LLM_SERVICE_TOKEN", uuid.NewString())
+	cfg.Store = true
+	start()
+
+	for i := 0; i < 6; i++ {
+		text := string(rune('A' + i))
+		send(domain.MessageInput{ClientID: uuid.NewString(), Content: text}, domain.SecurityDecisionAllow)
+		messages := <-captured
+		if len(messages) != 2+2*min(i, 4) || messages[0].Role != llm.RoleSystem || messages[len(messages)-1].Content != text {
+			t.Fatalf("unexpected context length for turn %d: %d", i, len(messages))
+		}
+		if i > 0 && (messages[1].Content != string(rune('A'+max(0, i-4))) ||
+			messages[2].Role != llm.RoleAssistant || messages[2].Content != "ok") {
+			t.Fatal("incorrect history order")
+		}
+	}
+
+	var other struct{ ID string }
+	call("/chat/sessions", user, body{}, 201, &other)
+	next := domain.MessageInput{ClientID: uuid.NewString(), Content: "Next"}
+	call("/chat/sessions/"+other.ID+"/messages", user, next, 200, nil)
+	if len(<-captured) != 2 {
+		t.Fatal("history crossed sessions")
+	}
+
+	call("/policies", admin, body{
+		"decision": "REVIEW", "category": "PII_LEAK", "enabled": true,
+	}, 201, nil)
+	send(domain.MessageInput{ClientID: uuid.NewString(), Content: "Current policy"}, domain.SecurityDecisionAllow)
+	if len(<-captured) != 2 {
+		t.Fatal("history crossed policy change")
+	}
+
+	cfg.Store = false
+	start()
+	send(domain.MessageInput{ClientID: uuid.NewString(), Content: "New conversation"}, domain.SecurityDecisionAllow)
+	if len(<-captured) != 2 {
+		t.Fatal("history sent with storage disabled")
 	}
 }

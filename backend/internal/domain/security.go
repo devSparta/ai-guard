@@ -66,3 +66,21 @@ func (s Scan) Valid() bool {
 		return false
 	}
 }
+
+func (category ThreatCategory) Valid() bool {
+	switch category {
+	case ThreatPromptInjection,
+		ThreatIndirectPromptInjection,
+		ThreatJailbreak,
+		ThreatSystemPromptExfiltration,
+		ThreatPIILeak,
+		ThreatSensitiveDataLeak,
+		ThreatSecretLeak,
+		ThreatPolicyViolation,
+		ThreatUnsafeToolCall,
+		ThreatExcessivePrivilege,
+		ThreatUntrustedContent:
+		return true
+	}
+	return false
+}

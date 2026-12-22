@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/your-team/ai-guard/backend/internal/agent"
+	"github.com/your-team/ai-guard/backend/internal/chat"
 	"github.com/your-team/ai-guard/backend/internal/database"
 	"github.com/your-team/ai-guard/backend/internal/domain"
 	"github.com/your-team/ai-guard/backend/internal/llm"
@@ -49,6 +50,21 @@ func newRuntime(
 type checkedModel struct{ llm.LLMProvider }
 
 func (m checkedModel) Generate(ctx context.Context, req llm.GenerateRequest) (llm.GenerateResponse, error) {
+	conversation := chat.ConversationFrom(ctx)
+	if conversation != nil && len(conversation.Pairs) > 0 {
+		if len(req.Messages) < 2 || req.Messages[0].Role != llm.RoleSystem {
+			return llm.GenerateResponse{}, llm.ErrInvalidRequest
+		}
+		messages := make([]llm.Message, 0, len(req.Messages)+2*len(conversation.Pairs))
+		messages = append(messages, req.Messages[0])
+		for _, pair := range conversation.Pairs {
+			messages = append(messages,
+				llm.Message{Role: llm.RoleUser, Content: pair.Prompt},
+				llm.Message{Role: llm.RoleAssistant, Content: pair.Answer},
+			)
+		}
+		req.Messages = append(messages, req.Messages[1:]...)
+	}
 	response, err := m.LLMProvider.Generate(ctx, req)
 	if err != nil {
 		return llm.GenerateResponse{}, err
@@ -57,6 +73,9 @@ func (m checkedModel) Generate(ctx context.Context, req llm.GenerateRequest) (ll
 	expected := "stop"
 	if response.HasToolCalls() {
 		expected = "tool_calls"
+		if conversation != nil {
+			conversation.UsedTools.Store(true)
+		}
 	}
 	if response.FinishReason != expected {
 		return llm.GenerateResponse{}, llm.ErrUnavailable

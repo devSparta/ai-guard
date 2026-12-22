@@ -118,5 +118,24 @@ func BuildWithPipeline(
 
 	log.Printf("fixture=%t, detector limits=%v, provider=%s", c.Fixture, plan.Workers, model.Name())
 
-	return server, pool.Close, nil
+	cleanup, cancel := context.WithCancel(context.Background())
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			if err := store.Approvals.PurgeExpired(cleanup); err != nil && cleanup.Err() == nil {
+				log.Print("approval cleanup failed")
+			}
+			select {
+			case <-cleanup.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	closePool := func() {
+		cancel()
+		pool.Close()
+	}
+	return server, closePool, nil
 }

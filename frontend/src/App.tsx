@@ -1,52 +1,124 @@
 
-import './App.css'
+import {
+  Navigate,
+  Route,
+  Routes,
+} from 'react-router-dom'
+
+import { AppLayout } from '@/components/layout/AppLayout'
+import { ChatPage } from '@/pages/ChatPage'
+import { PlaceholderPage } from '@/pages/PlaceholderPage'
 
 function App() {
   return (
-    <main className="welcome">
-      <div className="brand-icon" aria-hidden="true">
-        <svg
-          width="36"
-          height="36"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
-          <path d="m9 12 2 2 4-4" />
-        </svg>
-      </div>
+    <Routes>
+      <Route
+        path="/login"
+        element={
+          <PlaceholderPage
+            title="Авторизация"
+            description="Вход в систему AI Guard"
+          />
+        }
+      />
 
-      <h1>AI Guard</h1>
+      <Route element={<AppLayout />}>
+        <Route
+          index
+          element={<Navigate to="/chat" replace />}
+        />
 
-      <p className="subtitle">
-        Платформа защиты корпоративных AI-приложений
-      </p>
+        <Route
+          path="/chat"
+          element={<ChatPage />}
+        />
 
-      <section className="status-card" aria-label="Статус разработки">
-        <div className="status-item">
-          <span className="status-dot success" />
-          Frontend инициализирован
-        </div>
+        <Route
+          path="/chat/:sessionId"
+          element={<ChatPage />}
+        />
 
-        <div className="status-item">
-          <span className="status-dot success" />
-          React + TypeScript + Vite
-        </div>
+        <Route
+          path="/documents"
+          element={
+            <PlaceholderPage
+              title="Документы"
+              description="Управление документами для работы с AI"
+            />
+          }
+        />
 
-        <div className="status-item">
-          <span className="status-dot pending" />
-          Backend ещё не подключён
-        </div>
-      </section>
+        <Route
+          path="/approvals"
+          element={
+            <PlaceholderPage
+              title="Согласования"
+              description="Подтверждение и рассмотрение действий"
+            />
+          }
+        />
 
-      <footer className="welcome-footer">
-        AI Guard · Development environment
-      </footer>
-    </main>
+        <Route
+          path="/security/dashboard"
+          element={
+            <PlaceholderPage
+              title="Обзор безопасности"
+              description="Мониторинг активности AI-приложений"
+            />
+          }
+        />
+
+        <Route
+          path="/security/events"
+          element={
+            <PlaceholderPage
+              title="События безопасности"
+              description="Журнал проверок и обнаруженных угроз"
+            />
+          }
+        />
+
+        <Route
+          path="/security/events/:eventId"
+          element={
+            <PlaceholderPage
+              title="Детали события"
+              description="Подробная информация о проверке безопасности"
+            />
+          }
+        />
+
+        <Route
+          path="/policies"
+          element={
+            <PlaceholderPage
+              title="Политики безопасности"
+              description="Управление правилами защиты AI-приложений"
+            />
+          }
+        />
+
+        <Route
+          path="/simulator"
+          element={
+            <PlaceholderPage
+              title="Симулятор атак"
+              description="Тестирование механизмов безопасности"
+            />
+          }
+        />
+
+        <Route
+          path="*"
+          element={
+            <PlaceholderPage
+              title="Страница не найдена"
+              description="Выберите нужный раздел в боковом меню"
+            />
+          }
+        />
+      </Route>
+    </Routes>
   )
 }
 

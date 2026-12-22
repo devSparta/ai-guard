@@ -20,7 +20,7 @@ func (s Store) List(
 	p query.Page,
 ) ([]json.RawMessage, error) {
 	q := `
-		SELECT id, actor AS user_id, request_id, kind, reason_codes,
+		SELECT id, actor AS user_id, request_id, kind, reason_codes, tool_name, action_id,
 		       status, expires AS expires_at
 		FROM approvals
 		WHERE org = $1
@@ -62,9 +62,25 @@ func (s Store) Decide(ctx context.Context, a domain.Actor, id, status string) er
 
 		_, err = tx.Exec(ctx, `
 			UPDATE approvals
-			SET status = $3
+			SET status = $3,
+			    resume_data = CASE WHEN $3 = 'REJECTED' THEN NULL ELSE resume_data END
 			WHERE org = $1 AND id = $2
 		`, a.Org, id, status)
+		if err != nil || status != "REJECTED" {
+			return err
+		}
+
+		_, err = tx.Exec(ctx, `
+			UPDATE requests r
+			SET result = jsonb_set(
+			    r.result || '{"pending_approval":null}'::jsonb,
+			    '{security,decision}', '"BLOCK"'::jsonb
+			)
+			FROM approvals ap
+			WHERE ap.org = $1 AND ap.id = $2
+			  AND (r.org, r.actor, r.id) = (ap.org, ap.actor, ap.request_id)
+			  AND r.result #>> '{pending_approval,id}' = ap.id::text
+		`, a.Org, id)
 		return err
 	})
 }

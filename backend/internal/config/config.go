@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/your-team/ai-guard/backend/internal/agent"
 	"github.com/your-team/ai-guard/backend/internal/auth"
 	"github.com/your-team/ai-guard/backend/internal/optimizer"
 )
@@ -23,9 +24,10 @@ type Config struct {
 	Password string
 	Tokens   auth.Tokens
 
-	Store   bool
-	Fixture bool
-	Problem optimizer.Problem
+	Store         bool
+	Fixture       bool
+	Problem       optimizer.Problem
+	AgentStateKey []byte
 }
 
 func env(name, fallback string) string {
@@ -43,10 +45,22 @@ func Load() (Config, error) {
 		Org:      env("BOOTSTRAP_ORG", "default"),
 		Email:    os.Getenv("BOOTSTRAP_EMAIL"),
 		Password: os.Getenv("BOOTSTRAP_PASSWORD"),
-		Fixture:  os.Getenv("SECURITY_MODE") == "fixture",
+	}
+
+	switch env("SECURITY_MODE", "fixture") {
+	case "fixture":
+		cfg.Fixture = true
+	case "engine":
+	default:
+		return cfg, fmt.Errorf("SECURITY_MODE must be fixture or engine")
 	}
 
 	var err error
+	cfg.AgentStateKey, err = agent.StateKeyFromHex(os.Getenv("AGENT_STATE_KEY"))
+	if err != nil {
+		return cfg, err
+	}
+
 	cfg.DSN, err = databaseURL()
 	if err != nil {
 		return cfg, err

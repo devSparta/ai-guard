@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AI Guard API
-  version: 1.1.0
+  version: 2.0.0
 servers:
 - url: /api/v1
 paths:
@@ -497,7 +497,6 @@ paths:
           type: string
           enum:
           - ALLOW
-          - ALLOW_WITH_MASKING
           - REQUIRE_CONFIRMATION
           - REVIEW
           - BLOCK
@@ -786,6 +785,10 @@ components:
             id:
               type: string
               format: uuid
+            tool_name:
+              type: string
+            action_id:
+              type: string
             kind:
               type: string
               enum:
@@ -820,7 +823,6 @@ components:
           type: string
           enum:
           - ALLOW
-          - ALLOW_WITH_MASKING
           - REQUIRE_CONFIRMATION
           - REVIEW
           - BLOCK
@@ -1007,6 +1009,12 @@ components:
         request_id:
           type: string
           format: uuid
+        tool_name:
+          type: string
+          nullable: true
+        action_id:
+          type: string
+          nullable: true
         kind:
           type: string
           enum:
@@ -1101,19 +1109,20 @@ components:
           type: string
           format: uuid
     Stats:
+      description: Количество событий безопасности по решениям. Обычный ALLOW без причин попадает только в аудит.
       type: object
       required:
       - total
+      - allowed
       - blocked
-      - masked
       - review
       - confirmation
       properties:
         total:
           type: integer
-        blocked:
+        allowed:
           type: integer
-        masked:
+        blocked:
           type: integer
         review:
           type: integer

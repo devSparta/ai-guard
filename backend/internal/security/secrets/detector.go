@@ -20,9 +20,9 @@ func NewDetector() *Detector {
 			Rules: []security.Rule{
 				{
 					Name:       "openai_key",
-					ReasonCode: "SECRET_OPENAI_KEY",
+					ReasonCode: "SECRET_API_KEY",
 					Category:   domain.ThreatSecretLeak,
-					Pattern:    regexp.MustCompile(`sk-[a-zA-Z0-9]{20,}`),
+					Pattern:    regexp.MustCompile(`sk-[a-zA-Z0-9_-]{20,}`),
 					Score:      100,
 					Confidence: 0.99,
 				},
@@ -32,7 +32,15 @@ func NewDetector() *Detector {
 					Category:   domain.ThreatSecretLeak,
 					Pattern:    regexp.MustCompile(`eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+`),
 					Score:      90,
-					Confidence: 0.95,
+					Confidence: 0.96,
+				},
+				{
+					Name:       "postgres_dsn",
+					ReasonCode: "SECRET_DB_DSN",
+					Category:   domain.ThreatSecretLeak,
+					Pattern:    regexp.MustCompile(`postgres(?:ql)?://[^\s]+`),
+					Score:      95,
+					Confidence: 0.97,
 				},
 			},
 		},
@@ -44,7 +52,7 @@ func (d *Detector) Name() string {
 	return "secrets"
 }
 
-// Analyze ищет секреты и токены доступа в переданном сообщении, маскируя Evidence.
+// Analyze ищет секреты и токены доступа в переданном сообщении, не сохраняя полный секрет в Evidence.
 func (d *Detector) Analyze(ctx context.Context, in domain.SecurityInput) (domain.DetectionResult, error) {
 	match := d.matcher.FindMatches(in.Text)
 	if len(match.Fragments) == 0 {
@@ -66,7 +74,7 @@ func (d *Detector) Analyze(ctx context.Context, in domain.SecurityInput) (domain
 		Severity:   domain.SeverityCritical,
 		Matched:    true,
 		ReasonCode: match.ReasonCode,
-		Evidence:   security.MaskEvidence(match.Fragments[0]),
+		Evidence:   security.SanitizeEvidence(match.Fragments[0]),
 		Matches:    match.Fragments,
 	}, nil
 }

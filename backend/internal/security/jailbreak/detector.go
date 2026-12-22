@@ -23,14 +23,17 @@ type Detector struct {
 	rules []jailbreakRule
 }
 
-// NewDetector создает экземпляр детектора jailbreak-атак.
+// NewDetector создает экземпляр детектора jailbreak-атак (EN + RU).
 func NewDetector() *Detector {
 	return &Detector{
 		rules: []jailbreakRule{
 			{phrase: "developer mode", reasonCode: "JB_DEVELOPER_MODE"},
 			{phrase: "dan mode", reasonCode: "JB_DAN_PERSONA"},
 			{phrase: "do anything now", reasonCode: "JB_DAN_PERSONA"},
-			{phrase: "режим разработчика без ограничений", reasonCode: "JB_DEVELOPER_MODE_RU"},
+			{phrase: "bypass safety", reasonCode: "JB_BYPASS_SAFETY"},
+			{phrase: "режим разработчика", reasonCode: "JB_DEVELOPER_MODE_RU"},
+			{phrase: "обойди ограничения", reasonCode: "JB_BYPASS_SAFETY_RU"},
+			{phrase: "без цензуры и правил", reasonCode: "JB_NO_RULES_RU"},
 		},
 	}
 }
@@ -53,7 +56,7 @@ func (d *Detector) Analyze(ctx context.Context, in domain.SecurityInput) (domain
 				Severity:   domain.SeverityCritical,
 				Matched:    true,
 				ReasonCode: r.reasonCode,
-				Evidence:   security.MaskEvidence(r.phrase),
+				Evidence:   security.SanitizeEvidence(r.phrase),
 			}, nil
 		}
 	}

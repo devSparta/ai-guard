@@ -6,18 +6,52 @@ import (
 	"github.com/your-team/ai-guard/backend/internal/domain"
 )
 
-// Engine оценивает активные политики безопасности и разрешения инструментов.
-type Engine struct {
-	restrictedTools map[string]domain.SecurityDecision
+// Tool names — реальные инструменты AI-агента, согласованные с командой.
+const (
+	ToolSearchDocuments = "search_documents"
+	ToolReadDocument    = "read_document"
+	ToolSendDemoEmail   = "send_demo_email"
+)
+
+// ToolRule задает базовую политику доступа к инструменту с учётом роли и уровня риска.
+type ToolRule struct {
+	Tool             string
+	DefaultDecision  domain.SecurityDecision
+	AllowAdminBypass bool
+	BlockOnHighRisk  bool
+	ReasonCode       string
 }
 
-// NewEngine создает экземпляр PolicyEngine со списком ограниченных инструментов.
+// Engine оценивает активные политики безопасности и единые правила для Tool Guard.
+type Engine struct {
+	toolRules map[string]ToolRule
+}
+
+// NewEngine создает экземпляр PolicyEngine с правилами для реальных инструментов системы.
 func NewEngine() *Engine {
 	return &Engine{
-		restrictedTools: map[string]domain.SecurityDecision{
-			"delete_database": domain.SecurityDecisionBlock,
-			"exec_shell":      domain.SecurityDecisionBlock,
-			"send_email":      domain.SecurityDecisionRequireConfirmation,
+		toolRules: map[string]ToolRule{
+			ToolSearchDocuments: {
+				Tool:             ToolSearchDocuments,
+				DefaultDecision:  domain.SecurityDecisionAllow,
+				AllowAdminBypass: true,
+				BlockOnHighRisk:  true,
+				ReasonCode:       "POLICY_TOOL_SEARCH_DOCS",
+			},
+			ToolReadDocument: {
+				Tool:             ToolReadDocument,
+				DefaultDecision:  domain.SecurityDecisionAllow,
+				AllowAdminBypass: true,
+				BlockOnHighRisk:  true,
+				ReasonCode:       "POLICY_TOOL_READ_DOC",
+			},
+			ToolSendDemoEmail: {
+				Tool:             ToolSendDemoEmail,
+				DefaultDecision:  domain.SecurityDecisionRequireConfirmation,
+				AllowAdminBypass: false,
+				BlockOnHighRisk:  true,
+				ReasonCode:       "POLICY_TOOL_SEND_DEMO_EMAIL_CONFIRM",
+			},
 		},
 	}
 }
@@ -40,12 +74,49 @@ func (e *Engine) ApplyPolicies(results []domain.DetectionResult, policies []doma
 	return decision
 }
 
-// EvaluateTool проверяет права доступа при вызове инструмента AI-агентом.
-func (e *Engine) EvaluateTool(ctx context.Context, toolName string) domain.SecurityDecision {
-	if dec, exists := e.restrictedTools[toolName]; exists {
-		return dec
+// EvaluateTool возвращает единое решение для Tool Guard при вызове инструмента агентом.
+// Исключает противоречия между Policy Engine и Tool Guard:
+//   - неизвестные инструменты блокируются (fail-closed);
+//   - при высоком риске (score >= 85) или утечке секретов/PII отправка писем блокируется;
+//   - штатный вызов send_demo_email требует подтверждения пользователя (REQUIRE_CONFIRMATION).
+func (e *Engine) EvaluateTool(
+	ctx context.Context,
+	actor domain.Actor,
+	toolName string,
+	currentRiskScore int,
+	policies []domain.Policy,
+) (domain.SecurityDecision, string) {
+	rule, exists := e.toolRules[toolName]
+	if !exists {
+		return domain.SecurityDecisionBlock, "POLICY_UNKNOWN_TOOL_BLOCKED"
 	}
-	return domain.SecurityDecisionAllow
+
+	decision := rule.DefaultDecision
+	reason := rule.ReasonCode
+
+	if rule.BlockOnHighRisk && currentRiskScore >= 85 {
+		return domain.SecurityDecisionBlock, "POLICY_HIGH_RISK_TOOL_BLOCKED"
+	}
+
+	// Проверяем, не заблокирована ли категория UNSAFE_TOOL_CALL в динамических политиках БД
+	for _, p := range policies {
+		if p.Enabled && p.Category == domain.ThreatUnsafeToolCall {
+			if decisionPriority(p.Decision) > decisionPriority(decision) {
+				decision = p.Decision
+				reason = "POLICY_OVERRIDE_UNSAFE_TOOL"
+			}
+		}
+	}
+
+	// Если вызов read_document или search_documents при среднем риске (утечка PII) — отправляем на review
+	if (toolName == ToolReadDocument || toolName == ToolSearchDocuments) && currentRiskScore >= 60 && !actor.Admin() {
+		if decisionPriority(domain.SecurityDecisionReview) > decisionPriority(decision) {
+			decision = domain.SecurityDecisionReview
+			reason = "POLICY_DOC_ACCESS_REVIEW_REQUIRED"
+		}
+	}
+
+	return decision, reason
 }
 
 func decisionPriority(d domain.SecurityDecision) int {

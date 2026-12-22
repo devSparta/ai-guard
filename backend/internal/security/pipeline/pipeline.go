@@ -3,7 +3,6 @@ package pipeline
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/your-team/ai-guard/backend/internal/domain"
@@ -81,6 +80,7 @@ func NewSecurityPipeline(
 }
 
 // Run выполняет проверку входных данных всеми детекторами через Worker Pool с учётом политик.
+// Маскирование текста не выполняется: решение принимается в форме ALLOW / REVIEW / BLOCK.
 func (p *SecurityPipeline) Run(ctx context.Context, in domain.SecurityInput, policies []domain.Policy) (domain.Scan, error) {
 	if len(p.detectors) == 0 {
 		return domain.Scan{}, errors.New("security pipeline: no detectors configured")
@@ -118,26 +118,12 @@ func (p *SecurityPipeline) Run(ctx context.Context, in domain.SecurityInput, pol
 		decision = p.policy.ApplyPolicies(results, policies, decision)
 	}
 
-	safeText := maskSensitiveData(in.Text, results)
-
 	return domain.Scan{
 		SecurityResult: domain.SecurityResult{
 			Decision:   decision,
 			RiskScore:  riskScore,
 			Detections: results,
 		},
-		SafeText: safeText,
+		SafeText: in.Text,
 	}, nil
-}
-
-func maskSensitiveData(text string, results []domain.DetectionResult) string {
-	safe := text
-	for _, r := range results {
-		if r.Matched && (r.Detector == "dlp" || r.Detector == "secrets") {
-			for _, m := range r.Matches {
-				safe = strings.ReplaceAll(safe, m, "[REDACTED]")
-			}
-		}
-	}
-	return safe
 }

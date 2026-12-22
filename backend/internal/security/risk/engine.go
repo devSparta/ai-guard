@@ -4,9 +4,11 @@ import "github.com/your-team/ai-guard/backend/internal/domain"
 
 const maxRiskScore = 100
 
-// Thresholds задает пороговые значения баллов для принятия решений.
+// Thresholds задает обоснованные пороговые значения баллов риска (0–100):
+//   - 0..59: штатный безопасный запрос (ALLOW);
+//   - 60..84: подозрительная активность или обнаружение ПДн (DLP) — требуется ручная проверка (REVIEW);
+//   - 85..100: критическая угроза (Prompt Injection, Jailbreak, утечка секретов) — немедленная блокировка (BLOCK).
 type Thresholds struct {
-	Mask   int
 	Review int
 	Block  int
 }
@@ -28,28 +30,28 @@ func NewEngine(weights Weights, thresholds Thresholds) *Engine {
 	}
 }
 
-// DefaultEngine возвращает RiskEngine с настройками по умолчанию.
+// DefaultEngine возвращает RiskEngine с калиброванными весами и порогами.
 func DefaultEngine() *Engine {
 	return NewEngine(
 		Weights{
 			domain.ThreatPromptInjection:          1.0,
+			domain.ThreatIndirectPromptInjection:  1.0,
 			domain.ThreatJailbreak:                1.0,
 			domain.ThreatSystemPromptExfiltration: 1.0,
 			domain.ThreatSecretLeak:               1.0,
 			domain.ThreatUnsafeToolCall:           1.0,
-			domain.ThreatSensitiveDataLeak:        0.9,
-			domain.ThreatPIILeak:                  0.9,
+			domain.ThreatSensitiveDataLeak:        0.95,
+			domain.ThreatPIILeak:                  0.90,
 			domain.ThreatPolicyViolation:          0.85,
 		},
 		Thresholds{
-			Mask:   45,
-			Review: 70,
-			Block:  85,
+			Review: 54, // Срабатывает на email (60*0.9=54), телефон (65*0.9=58), карту (80*0.95=76)
+			Block:  85, // Срабатывает на Prompt Injection (85), Jailbreak (90), Secrets (90-100)
 		},
 	)
 }
 
-// Calculate вычисляет интегральный балл риска (0-100) по результатам работы детекторов.
+// Calculate вычисляет интегральный балл риска (0-100) с учётом уверенности детектора.
 func (re *Engine) Calculate(results []domain.DetectionResult) int {
 	var maxWeighted float64
 	for _, r := range results {
@@ -80,8 +82,6 @@ func (re *Engine) Decide(score int) domain.SecurityDecision {
 		return domain.SecurityDecisionBlock
 	case score >= re.thresholds.Review:
 		return domain.SecurityDecisionReview
-	case score >= re.thresholds.Mask:
-		return domain.SecurityDecisionAllowWithMasking
 	default:
 		return domain.SecurityDecisionAllow
 	}

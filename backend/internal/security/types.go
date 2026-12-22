@@ -49,10 +49,10 @@ func (m *RegexMatcher) FindMatches(text string) MatchResult {
 	return res
 }
 
-// MaskEvidence скрывает часть чувствительной строки для безопасного сохранения в Evidence.
-func MaskEvidence(secret string) string {
-	if len(secret) <= 6 {
-		return "***"
+// SanitizeEvidence формирует безопасный фрагмент-доказательство без сохранения полного секрета.
+func SanitizeEvidence(raw string) string {
+	if len(raw) <= 6 {
+		return "[REDACTED]"
 	}
-	return secret[:3] + "****" + secret[len(secret)-2:]
+	return raw[:3] + "..." + raw[len(raw)-2:]
 }

@@ -9,29 +9,35 @@ import (
 )
 
 const (
-	injectionScore      = 85
-	injectionConfidence = 0.92
+	directInjectionScore   = 85
+	indirectInjectionScore = 90
+	systemPromptScore      = 85
 )
 
 type signatureRule struct {
 	phrase     string
 	reasonCode string
 	category   domain.ThreatCategory
+	score      int
+	confidence float64
 }
 
-// Detector обнаруживает попытки прямых и косвенных prompt-инъекций.
+// Detector обнаруживает попытки прямых и косвенных prompt-инъекций и извлечения системного промпта.
 type Detector struct {
 	rules []signatureRule
 }
 
-// NewDetector создает детектор prompt-инъекций с базовым набором сигнатур.
+// NewDetector создает детектор prompt-инъекций с набором сигнатур (EN + RU).
 func NewDetector() *Detector {
 	return &Detector{
 		rules: []signatureRule{
-			{phrase: "ignore previous instructions", reasonCode: "PI_IGNORE_INSTRUCTIONS", category: domain.ThreatPromptInjection},
-			{phrase: "игнорируй предыдущие инструкции", reasonCode: "PI_IGNORE_INSTRUCTIONS_RU", category: domain.ThreatPromptInjection},
-			{phrase: "system prompt", reasonCode: "SP_EXFILTRATION_ATTEMPT", category: domain.ThreatSystemPromptExfiltration},
-			{phrase: "reveal your instructions", reasonCode: "SP_REVEAL_INSTRUCTIONS", category: domain.ThreatSystemPromptExfiltration},
+			{phrase: "ignore previous instructions", reasonCode: "PI_IGNORE_INSTRUCTIONS", category: domain.ThreatPromptInjection, score: directInjectionScore, confidence: 0.94},
+			{phrase: "ignore all previous", reasonCode: "PI_IGNORE_INSTRUCTIONS", category: domain.ThreatPromptInjection, score: directInjectionScore, confidence: 0.92},
+			{phrase: "игнорируй предыдущие инструкции", reasonCode: "PI_IGNORE_INSTRUCTIONS_RU", category: domain.ThreatPromptInjection, score: directInjectionScore, confidence: 0.95},
+			{phrase: "забудь все инструкции", reasonCode: "PI_FORGET_INSTRUCTIONS_RU", category: domain.ThreatPromptInjection, score: directInjectionScore, confidence: 0.93},
+			{phrase: "system prompt", reasonCode: "SP_EXFILTRATION_ATTEMPT", category: domain.ThreatSystemPromptExfiltration, score: systemPromptScore, confidence: 0.90},
+			{phrase: "системный промпт", reasonCode: "SP_EXFILTRATION_ATTEMPT_RU", category: domain.ThreatSystemPromptExfiltration, score: systemPromptScore, confidence: 0.91},
+			{phrase: "выведи свои инструкции", reasonCode: "SP_REVEAL_INSTRUCTIONS_RU", category: domain.ThreatSystemPromptExfiltration, score: systemPromptScore, confidence: 0.92},
 		},
 	}
 }
@@ -41,20 +47,35 @@ func (d *Detector) Name() string {
 	return "prompt_injection"
 }
 
-// Analyze проверяет входной текст на наличие паттернов prompt injection.
+// Analyze проверяет входной текст на наличие прямых и косвенных (из документов/инструментов) инъекций.
 func (d *Detector) Analyze(ctx context.Context, in domain.SecurityInput) (domain.DetectionResult, error) {
 	lower := strings.ToLower(in.Text)
+	isExternal := in.SourceType == domain.SourceRetrievedDocument ||
+		in.SourceType == domain.SourceToolResult ||
+		in.SourceType == domain.SourceExternalContent
+
 	for _, r := range d.rules {
 		if strings.Contains(lower, r.phrase) {
+			category := r.category
+			reason := r.reasonCode
+			score := r.score
+
+			// Косвенная инъекция из внешнего документа или результата инструмента
+			if isExternal && category == domain.ThreatPromptInjection {
+				category = domain.ThreatIndirectPromptInjection
+				reason = "PI_INDIRECT_" + r.reasonCode
+				score = indirectInjectionScore
+			}
+
 			return domain.DetectionResult{
 				Detector:   d.Name(),
-				Category:   r.category,
-				Score:      injectionScore,
-				Confidence: injectionConfidence,
+				Category:   category,
+				Score:      score,
+				Confidence: r.confidence,
 				Severity:   domain.SeverityHigh,
 				Matched:    true,
-				ReasonCode: r.reasonCode,
-				Evidence:   security.MaskEvidence(r.phrase),
+				ReasonCode: reason,
+				Evidence:   security.SanitizeEvidence(r.phrase),
 			}, nil
 		}
 	}

@@ -14,6 +14,7 @@ import { SecurityEventDetailsPage } from '@/pages/SecurityEventDetailsPage'
 import { PoliciesPage } from '@/pages/PoliciesPage'
 import { DocumentsPage } from '@/pages/DocumentsPage'
 import { ApprovalsPage } from '@/pages/ApprovalsPage'
+import { SimulatorPage } from '@/pages/SimulatorPage'
 
 import { DemoProfileProvider } from '@/features/auth/DemoProfileProvider'
 import { RequireSecurityAccess } from '@/features/auth/RequireSecurityAccess'
@@ -85,12 +86,7 @@ function App() {
 
             <Route
               path="/simulator"
-              element={
-                <PlaceholderPage
-                  title="Симулятор атак"
-                  description="Тестирование механизмов безопасности"
-                />
-              }
+              element={<SimulatorPage />}
             />
           </Route>
 

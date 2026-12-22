@@ -1,5 +1,6 @@
 
 import type { components } from '@/types/api'
+import { mockSecurityEvents } from '@/features/security-events/security-events.mock'
 
 export type DashboardStats = components['schemas']['Stats']
 
@@ -91,45 +92,12 @@ export interface DashboardEvent {
   decision: components['schemas']['SecuritySummary']['decision']
 }
 
-export const mockRecentEvents: DashboardEvent[] = [
-  {
-    id: 'demo-event-001',
-    time: '18:24:32',
-    title: 'Инъекция промпта',
-    riskScore: 94,
-    severity: 'CRITICAL',
-    decision: 'BLOCK',
-  },
-  {
-    id: 'demo-event-002',
-    time: '18:21:15',
-    title: 'Конфиденциальные данные',
-    riskScore: 72,
-    severity: 'HIGH',
-    decision: 'REVIEW',
-  },
-  {
-    id: 'demo-event-003',
-    time: '18:18:42',
-    title: 'Вызов инструмента',
-    riskScore: 48,
-    severity: 'MEDIUM',
-    decision: 'REQUIRE_CONFIRMATION',
-  },
-  {
-    id: 'demo-event-004',
-    time: '18:15:09',
-    title: 'Персональные данные',
-    riskScore: 35,
-    severity: 'MEDIUM',
-    decision: 'ALLOW_WITH_MASKING',
-  },
-  {
-    id: 'demo-event-005',
-    time: '18:12:56',
-    title: 'Обычный запрос',
-    riskScore: 5,
-    severity: 'LOW',
-    decision: 'ALLOW',
-  },
-]
+export const mockRecentEvents: DashboardEvent[] =
+  mockSecurityEvents.slice(0, 5).map((event) => ({
+    id: event.id,
+    time: event.created_at.slice(11, 19),
+    title: event.title,
+    riskScore: event.security.risk_score,
+    severity: event.security.severity,
+    decision: event.security.decision,
+  }))

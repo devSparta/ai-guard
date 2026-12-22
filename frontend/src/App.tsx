@@ -9,6 +9,8 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { ChatPage } from '@/pages/ChatPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { DashboardPage } from '@/pages/DashboardPage'
+import { SecurityEventsPage } from '@/pages/SecurityEventsPage'
+import { SecurityEventDetailsPage } from '@/pages/SecurityEventDetailsPage'
 
 function App() {
   return (
@@ -65,23 +67,13 @@ function App() {
         />
 
         <Route
-          path="/security/events"
-          element={
-            <PlaceholderPage
-              title="События безопасности"
-              description="Журнал проверок и обнаруженных угроз"
-            />
-          }
+          path="security/events"
+          element={<SecurityEventsPage />}
         />
 
         <Route
           path="/security/events/:eventId"
-          element={
-            <PlaceholderPage
-              title="Детали события"
-              description="Подробная информация о проверке безопасности"
-            />
-          }
+          element={<SecurityEventDetailsPage />}
         />
 
         <Route

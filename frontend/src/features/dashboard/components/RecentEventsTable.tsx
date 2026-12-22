@@ -78,7 +78,12 @@ export function RecentEventsTable({
                 </td>
 
                 <td className="px-5 py-4 font-medium">
-                  {event.title}
+                    <Link
+                        to={`/security/events/${event.id}`}
+                        className="transition-colors hover:text-primary hover:underline"
+                    >
+                        {event.title}
+                    </Link>
                 </td>
 
                 <td className="px-5 py-4">

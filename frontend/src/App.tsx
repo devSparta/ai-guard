@@ -8,6 +8,7 @@ import {
 import { AppLayout } from '@/components/layout/AppLayout'
 import { ChatPage } from '@/pages/ChatPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
+import { DashboardPage } from '@/pages/DashboardPage'
 
 function App() {
   return (
@@ -60,12 +61,7 @@ function App() {
 
         <Route
           path="/security/dashboard"
-          element={
-            <PlaceholderPage
-              title="Обзор безопасности"
-              description="Мониторинг активности AI-приложений"
-            />
-          }
+          element={<DashboardPage />}
         />
 
         <Route

@@ -38,19 +38,25 @@ func (r *repo) Event(
 }
 
 type model struct {
+	domain.AgentRuntime
 	llm.LLMProvider
 	calls int
 	last  string
 }
 
-func (m *model) Generate(ctx context.Context, r llm.GenerateRequest) (llm.GenerateResponse, error) {
+func (m *model) Run(ctx context.Context, req domain.AgentRequest) (domain.AgentResponse, error) {
 	m.calls++
-	m.last = r.Messages[len(r.Messages)-1].Content
+	m.last = req.Prompt
 	if m.last == "tool" {
-		return llm.GenerateResponse{ToolCalls: []llm.ToolCall{{Name: "unexpected"}}}, nil
+		return domain.AgentResponse{Status: domain.AgentBlocked, Security: &domain.SecurityResult{
+			Decision: domain.SecurityDecisionBlock, Severity: domain.SeverityHigh,
+		}}, nil
 	}
 
-	return m.LLMProvider.Generate(ctx, r)
+	r, err := m.LLMProvider.Generate(ctx, llm.GenerateRequest{
+		Messages: []llm.Message{{Role: llm.RoleUser, Content: req.Prompt}},
+	})
+	return domain.AgentResponse{Status: domain.AgentCompleted, Content: r.Content}, err
 }
 
 func TestChatBoundaries(t *testing.T) {
@@ -60,14 +66,19 @@ func TestChatBoundaries(t *testing.T) {
 	}{
 		{"[demo:block]", "BLOCK", "", 0, 1},
 		{"[demo:review]", "REVIEW", "", 0, 1},
-		{"[demo:mask]", "ALLOW_WITH_MASKING", "[MASKED]", 1, 3},
+		{"[demo:confirm]", "REQUIRE_CONFIRMATION", "", 0, 1},
+		{"Hello", "ALLOW", "Hello", 1, 2},
 		{"leak_secret", "BLOCK", "leak_secret", 1, 2},
 		{"tool", "BLOCK", "tool", 1, 2},
 	} {
 		t.Run(tc.text, func(t *testing.T) {
 			model := &model{LLMProvider: llm.NewMockProvider()}
 			db := &repo{}
-			service := chat.Service{Model: model, Pipeline: app.Fixture{}, DB: db}
+			cipher, err := chat.NewCheckpointCipher(make([]byte, 32))
+			if err != nil {
+				t.Fatal(err)
+			}
+			service := chat.Service{Checkpoints: cipher, Agent: model, Pipeline: app.Fixture{}, DB: db}
 
 			actor := domain.Actor{User: domain.User{Roles: []string{"USER"}}}
 			input := domain.MessageInput{Content: tc.text}

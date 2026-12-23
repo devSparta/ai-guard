@@ -4,7 +4,6 @@ type SecurityDecision string
 
 const (
 	SecurityDecisionAllow               SecurityDecision = "ALLOW"
-	SecurityDecisionAllowWithMasking    SecurityDecision = "ALLOW_WITH_MASKING"
 	SecurityDecisionRequireConfirmation SecurityDecision = "REQUIRE_CONFIRMATION"
 	SecurityDecisionReview              SecurityDecision = "REVIEW"
 	SecurityDecisionBlock               SecurityDecision = "BLOCK"
@@ -44,3 +43,43 @@ const (
 	ThreatExcessivePrivilege       ThreatCategory = "EXCESSIVE_PRIVILEGE"
 	ThreatUntrustedContent         ThreatCategory = "UNTRUSTED_CONTENT"
 )
+
+func (d SecurityDecision) Valid() bool {
+	switch d {
+	case SecurityDecisionAllow, SecurityDecisionBlock, SecurityDecisionReview, SecurityDecisionRequireConfirmation:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s Scan) Valid() bool {
+	if !s.Decision.Valid() || s.RiskScore < 0 || s.RiskScore > 100 {
+		return false
+	}
+
+	switch s.Severity {
+	case SeverityLow, SeverityMedium, SeverityHigh, SeverityCritical:
+		return true
+	default:
+		return false
+	}
+}
+
+func (category ThreatCategory) Valid() bool {
+	switch category {
+	case ThreatPromptInjection,
+		ThreatIndirectPromptInjection,
+		ThreatJailbreak,
+		ThreatSystemPromptExfiltration,
+		ThreatPIILeak,
+		ThreatSensitiveDataLeak,
+		ThreatSecretLeak,
+		ThreatPolicyViolation,
+		ThreatUnsafeToolCall,
+		ThreatExcessivePrivilege,
+		ThreatUntrustedContent:
+		return true
+	}
+	return false
+}

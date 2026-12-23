@@ -14,11 +14,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/your-team/ai-guard/backend/internal/agent"
 	"github.com/your-team/ai-guard/backend/internal/auth"
 	"github.com/your-team/ai-guard/backend/internal/chat"
 	"github.com/your-team/ai-guard/backend/internal/database"
 	"github.com/your-team/ai-guard/backend/internal/domain"
 	"github.com/your-team/ai-guard/backend/internal/llm"
+	"github.com/your-team/ai-guard/backend/internal/toolguard"
 )
 
 type Server struct {
@@ -60,9 +62,15 @@ func failure(e error) problem {
 		return problem{409, "CONFLICT", "duplicate or conflicting operation"}
 	case errors.Is(e, llm.ErrRateLimited):
 		return tooMany
-	case errors.Is(e, llm.ErrUnavailable):
+	case errors.Is(e, agent.ErrInvalidState):
+		return problem{409, "CONFLICT", "invalid or expired agent state"}
+	case errors.Is(e, agent.ErrEmptyAnswer),
+		errors.Is(e, agent.ErrStepLimit),
+		errors.Is(e, agent.ErrStateTooLarge),
+		errors.Is(e, llm.ErrInvalidRequest),
+		errors.Is(e, llm.ErrUnavailable):
 		return problem{502, "LLM_UNAVAILABLE", "model unavailable"}
-	case errors.Is(e, chat.ErrScan):
+	case errors.Is(e, agent.ErrScan), errors.Is(e, toolguard.ErrPolicyUnavailable), errors.Is(e, chat.ErrScan):
 		return problem{503, "INTERNAL_ERROR", "security check failed"}
 	case errors.Is(e, context.DeadlineExceeded):
 		return problem{504, "INTERNAL_ERROR", "processing deadline exceeded"}
@@ -156,6 +164,7 @@ func (s Server) Handler() http.Handler {
 	calls := make(chan struct{}, 64)
 
 	var window authWindow
+	var chats chatWindow
 	logins := make(chan struct{}, 4)
 
 	route := func(method, path, role string, status int, f endpoint) {
@@ -186,6 +195,17 @@ func (s Server) Handler() http.Handler {
 			if !validPathIDs(r) {
 				fail(w, invalid)
 				return
+			}
+
+			chatAction := path == "/chat/sessions/{session_id}/messages" || path == "/approvals/{approval_id}/resume"
+			if method == http.MethodPost && chatAction {
+				release, wait := chats.acquire(a, time.Now())
+				if release == nil {
+					w.Header().Set("Retry-After", wait)
+					fail(w, tooMany)
+					return
+				}
+				defer release()
 			}
 
 			out, err := f(r, a)
@@ -219,11 +239,15 @@ func (s Server) Handler() http.Handler {
 	route("DELETE", "/documents/{document_id}", "user", 200, s.remove)
 
 	route("GET", "/approvals", "user", 200, list(s.DB.Approvals.List))
+	route("GET", "/approvals/{approval_id}", "user", 200, s.approval)
+	route("POST", "/approvals/{approval_id}/resume", "user", 200, s.resume)
 	route("POST", "/approvals/{approval_id}/decision", "user", 200, s.decide)
 
 	route("GET", "/security/events", "analyst", 200, s.securityEvents)
 	route("GET", "/security/events/{event_id}", "analyst", 200, s.event)
 	route("GET", "/security/stats", "analyst", 200, s.stats)
+	route("GET", "/security/stats/{chart}", "analyst", 200, s.stats)
+	route("GET", "/usage", "user", 200, s.usage)
 	route("GET", "/audit/events", "admin", 200, list(s.DB.Audit.List))
 	route("POST", "/simulator/attacks", "analyst", 200, s.simulate)
 
@@ -276,7 +300,7 @@ func (s Server) middleware(next http.Handler, calls chan struct{}) http.Handler 
 			h.Set("Access-Control-Allow-Origin", s.Origin)
 			h.Set("Access-Control-Allow-Methods", "GET,POST,PATCH,PUT,DELETE,OPTIONS")
 			h.Set("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Trace-ID")
-			h.Set("Access-Control-Expose-Headers", "X-Trace-ID,X-Request-ID")
+			h.Set("Access-Control-Expose-Headers", "X-Trace-ID,X-Request-ID,Retry-After")
 
 			if r.Method == "OPTIONS" {
 				w.WriteHeader(204)

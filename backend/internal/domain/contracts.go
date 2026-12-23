@@ -1,5 +1,7 @@
 package domain
 
+import "slices"
+
 type Evidence struct {
 	Kind    string `json:"kind"`
 	Start   int    `json:"start"`
@@ -19,9 +21,21 @@ type DetectionResult struct {
 }
 
 type SecurityResult struct {
+	Categories  []ThreatCategory  `json:"categories,omitempty"`
 	RiskScore   int               `json:"risk_score"`
 	Severity    Severity          `json:"severity"`
 	Decision    SecurityDecision  `json:"decision"`
 	ReasonCodes []string          `json:"reason_codes"`
 	Detections  []DetectionResult `json:"detections,omitempty"`
+}
+
+func (r *SecurityResult) Summarize() {
+	for _, d := range r.Detections {
+		if d.Detected && d.Category.Valid() {
+			r.Categories = append(r.Categories, d.Category)
+		}
+	}
+	slices.Sort(r.Categories)
+	r.Categories = slices.Compact(r.Categories)
+	r.Detections = nil
 }

@@ -102,6 +102,27 @@ async def test_openai_provider_parses_tool_calls():
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("raw, has_calls, expected", [
+    ("tool_calls", True, "tool_calls"),
+    ("stop", True, "tool_calls"),  # так отвечают некоторые совместимые API
+    ("length", True, "length"),  # обрезанный вызов нельзя выдавать за целый
+    ("stop", False, "stop"),
+])
+async def test_openai_provider_normalizes_finish_reason(raw, has_calls, expected):
+    from app.schemas import GenerateRequest
+
+    message = {"role": "assistant", "content": "ok"}
+    if has_calls:
+        message["tool_calls"] = [{"id": "c1", "type": "function", "function": {"name": "f", "arguments": "{}"}}]
+    p = _provider_with_transport(lambda r: httpx.Response(200, json={
+        "id": "x", "object": "chat.completion", "created": 0, "model": "test-model",
+        "choices": [{"index": 0, "finish_reason": raw, "message": message}],
+    }))
+    resp = await p.generate(GenerateRequest(messages=[{"role": "user", "content": "x"}]))
+    assert resp.finish_reason == expected
+
+
+@pytest.mark.anyio
 async def test_openai_provider_maps_rate_limit():
     from app.providers.base import LLMError
     from app.schemas import GenerateRequest

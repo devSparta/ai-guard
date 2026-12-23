@@ -13,9 +13,16 @@ import (
 )
 
 type Job struct {
-	ID, Lease string
-	Cached    *domain.Reply
-	Grants    [][]byte
+	HistoryScope []byte
+	ID, Lease    string
+	Cached       *domain.Reply
+	Grants       [][]byte
+	ApprovalID   string
+	ResumeData   []byte
+	ApprovalKind domain.SecurityDecision
+	InputData    []byte
+	Source       domain.SecuritySourceType
+	NextApproval string
 }
 
 func (s Store) Reserve(
@@ -36,7 +43,7 @@ func (s Store) Reserve(
 			FROM sessions
 			WHERE org = $1 AND actor = $2 AND id = $3
 			ON CONFLICT (org, actor, session_id, client_id) DO UPDATE SET client_id = excluded.client_id
-			RETURNING id, digest, COALESCE(until_at > now(), false), result
+			RETURNING id, digest, COALESCE(until_at > now(), false), api_reply(result)
 		`, a.Org, a.ID, session, client, digest).Scan(&j.ID, &oldDigest, &busy, &j.Cached)
 		if err != nil {
 			return err
@@ -72,12 +79,11 @@ func (j *Job) resume(ctx context.Context, tx pgx.Tx, a domain.Actor) error {
 	var expired bool
 
 	err := tx.QueryRow(ctx, `
-		SELECT status, expires <= now()
+		SELECT status, expires <= now(), kind, resume_data
 		FROM approvals
 		WHERE org = $1 AND actor = $2 AND request_id = $3
 		  AND id = $4
-		FOR UPDATE
-	`, a.Org, a.ID, j.ID, j.Cached.Pending.ID).Scan(&status, &expired)
+	`, a.Org, a.ID, j.ID, j.Cached.Pending.ID).Scan(&status, &expired, &j.ApprovalKind, &j.ResumeData)
 	if err != nil {
 		return err
 	}
@@ -91,13 +97,17 @@ func (j *Job) resume(ctx context.Context, tx pgx.Tx, a domain.Actor) error {
 		return nil
 
 	case "APPROVED":
+		j.ApprovalID = j.Cached.Pending.ID
+		if j.Cached.Pending.ActionID != "" && len(j.ResumeData) == 0 {
+			return domain.ErrConflict
+		}
 		j.Cached = nil
 
 		if err := tx.QueryRow(ctx, `
 			SELECT array_agg(fingerprint)
 			FROM approvals
 			WHERE org = $1 AND actor = $2 AND request_id = $3
-			  AND status = 'APPROVED'
+			  AND status = 'APPROVED' AND resume_data IS NULL
 			  AND expires > now()
 		`, a.Org, a.ID, j.ID).Scan(&j.Grants); err != nil {
 			return err
@@ -109,6 +119,25 @@ func (j *Job) resume(ctx context.Context, tx pgx.Tx, a domain.Actor) error {
 		return nil
 	}
 
+	return nil
+}
+
+func (s Store) ClaimApproval(ctx context.Context, a domain.Actor, j Job) error {
+	tag, err := s.Pool.Exec(ctx, `
+		UPDATE approvals ap
+		SET status = 'USED', resume_data = NULL, input_data = NULL
+		FROM requests r
+		WHERE ap.org = $1 AND ap.actor = $2 AND ap.request_id = $3 AND ap.id = $4
+		  AND ap.status = 'APPROVED' AND ap.expires > now() AND ap.resume_data IS NOT NULL
+		  AND (r.org, r.actor, r.id) = (ap.org, ap.actor, ap.request_id)
+		  AND r.lease = $5 AND r.until_at > now()
+	`, a.Org, a.ID, j.ID, j.ApprovalID, j.Lease)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return domain.ErrExpired
+	}
 	return nil
 }
 
@@ -136,9 +165,9 @@ func (s Store) Finish(
 		if len(j.Grants) > 0 && fingerprint == nil {
 			tag, err := tx.Exec(ctx, `
 				UPDATE approvals
-				SET status = 'USED'
+				SET status = 'USED', input_data = NULL
 				WHERE org = $1 AND actor = $2 AND request_id = $3
-				  AND status = 'APPROVED'
+				  AND status = 'APPROVED' AND resume_data IS NULL
 				  AND expires > now()
 			`, a.Org, a.ID, j.ID)
 			if err != nil {
@@ -150,14 +179,38 @@ func (s Store) Finish(
 			}
 		}
 
+		if j.ApprovalID != "" {
+			_, err := tx.Exec(ctx, `
+                UPDATE approvals SET input_data=NULL
+                WHERE org=$1 AND actor=$2 AND request_id=$3 AND id=$4
+            `, a.Org, a.ID, j.ID, j.ApprovalID)
+			if err != nil {
+				return err
+			}
+		}
+
 		if fingerprint != nil {
+			if j.NextApproval == "" {
+				j.NextApproval = uuid.NewString()
+			}
 			pending := domain.Pending{Kind: r.Security.Decision}
+			if r.Pending != nil {
+				pending.ToolName = r.Pending.ToolName
+				pending.ActionID = r.Pending.ActionID
+			}
 
 			err := tx.QueryRow(ctx, `
-				INSERT INTO approvals (org, actor, request_id, kind, fingerprint, reason_codes)
-				VALUES ($1, $2, $3, $4, $5, $6)
+				INSERT INTO approvals (
+				    org, actor, request_id, kind, fingerprint, reason_codes,
+				    resume_data, tool_name, action_id,
+				    id, input_data, risk_score, severity, source_type
+				)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), NULLIF($9, ''),
+				        $10, $11, $12, $13, $14)
 				RETURNING id, expires
-			`, a.Org, a.ID, j.ID, pending.Kind, fingerprint, r.Security.ReasonCodes).Scan(
+			`, a.Org, a.ID, j.ID, pending.Kind, fingerprint, r.Security.ReasonCodes,
+				j.ResumeData, pending.ToolName, pending.ActionID,
+				j.NextApproval, j.InputData, r.Security.RiskScore, r.Security.Severity, j.Source).Scan(
 				&pending.ID, &pending.Expires,
 			)
 			if err != nil {
@@ -177,9 +230,9 @@ func (s Store) Finish(
 		tag, err := tx.Exec(ctx, `
 			UPDATE requests
 			SET lease = null, until_at = null,
-			    result = $5, prompt = NULLIF($6, '')
+			    result = $5, prompt = NULLIF($6, ''), history_scope = $7
 			WHERE org = $1 AND actor = $2 AND id = $3 AND lease = $4
-		`, a.Org, a.ID, j.ID, j.Lease, saved, prompt)
+		`, a.Org, a.ID, j.ID, j.Lease, saved, prompt, j.HistoryScope)
 		if err != nil {
 			return err
 		}

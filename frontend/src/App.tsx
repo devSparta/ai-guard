@@ -16,6 +16,7 @@ import { PoliciesPage } from '@/pages/PoliciesPage'
 import { DocumentsPage } from '@/pages/DocumentsPage'
 import { ApprovalsPage } from '@/pages/ApprovalsPage'
 import { SimulatorPage } from '@/pages/SimulatorPage'
+import { ChatProvider } from '@/features/chat/ChatProvider'
 
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RequireAuth } from '@/features/auth/RequireAuth'
@@ -37,7 +38,11 @@ function App() {
           {/* Проверка активной сессии */}
 
           <Route element={<RequireAuth />}>
-            <Route element={<AppLayout />}>
+            <Route element={
+                            <ChatProvider>
+                              <AppLayout />
+                            </ChatProvider>
+                          }>
               <Route
                 index
                 element={<Navigate to="/chat" replace />}

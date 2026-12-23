@@ -1,229 +1,513 @@
-
-import { useState } from 'react'
-import type { FormEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import {
-  ArrowUp,
-  ShieldCheck,
-  FileSearch,
-  FilePen,
-  Search,
-  MessageCircle,
-  Plus,
-  Info,
-  User,
+  Navigate,
+  useNavigate,
+  useParams,
+} from 'react-router-dom'
+
+import {
+  AlertCircle,
+  X,
 } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
+import { useDemoProfile } from '@/features/auth/useDemoProfile'
 
-const suggestions = [
-  {
-    title: 'Анализ документа',
-    description: 'Выделить ключевые положения',
-    prompt: 'Помоги проанализировать документ',
-    icon: FileSearch,
-  },
-  {
-    title: 'Работа с текстом',
-    description: 'Подготовить или улучшить текст',
-    prompt: 'Помоги подготовить деловой текст',
-    icon: FilePen,
-  },
-  {
-    title: 'Поиск информации',
-    description: 'Разобраться в интересующей теме',
-    prompt: 'Помоги разобраться в следующей теме: ',
-    icon: Search,
-  },
-  {
-    title: 'Задать вопрос',
-    description: 'Получить помощь AI-ассистента',
-    prompt: 'У меня есть вопрос: ',
-    icon: MessageCircle,
-  },
-]
+import { useChat } from '@/features/chat/useChat'
+
+import {
+  CHAT_EMPTY_DRAFT,
+  CHAT_DEFAULT_SESSION_TITLE,
+  CHAT_MAX_MESSAGE_LENGTH,
+  CHAT_MAX_DOCUMENTS,
+} from '@/features/chat/chat.constants'
+
+import {
+  createSendMessageRequest,
+} from '@/features/chat/chat.utils'
+
+import type {
+  ChatDraft,
+} from '@/features/chat/chat.types'
+
+import {
+  ChatToolbar,
+} from '@/features/chat/components/ChatToolbar'
+
+import {
+  ChatSessionList,
+} from '@/features/chat/components/ChatSessionList'
+
+import {
+  ChatEmptyState,
+} from '@/features/chat/components/ChatEmptyState'
+
+import {
+  ChatMessageList,
+} from '@/features/chat/components/ChatMessageList'
+
+import {
+  ChatComposer,
+} from '@/features/chat/components/ChatComposer'
+
+// ==========================================
+// Изоляция локального состояния по ролям
+// ==========================================
 
 export function ChatPage() {
-  const [input, setInput] = useState('')
-  const [messages, setMessages] = useState<string[]>([])
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-
-    const content = input.trim()
-
-    if (!content) return
-
-    setMessages((previous) => [...previous, content])
-    setInput('')
-  }
-
-  function startNewChat() {
-    setMessages([])
-    setInput('')
-  }
+  const { role } = useDemoProfile()
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <ChatWorkspace key={role} />
+  )
+}
 
-      {/* Панель управления диалогом */}
-      <div className="flex items-center justify-between gap-3 px-4 py-4 md:px-8">
-        <span className="text-xs text-muted-foreground">
-          Рабочее пространство
-        </span>
+// ==========================================
+// Рабочая область чата
+// ==========================================
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={startNewChat}
-        >
-          <Plus size={16} />
-          Новый диалог
-        </Button>
-      </div>
+function ChatWorkspace() {
+  const navigate = useNavigate()
 
-      {/* Содержимое чата */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {messages.length === 0 ? (
-          <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center px-4 py-5 md:px-5 md:py-8">
+  const { sessionId } =
+    useParams<{ sessionId: string }>()
 
-            <div className="mb-4 flex size-14 md:mb-5 md:size-18 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary">
-              <ShieldCheck
-                strokeWidth={1.5}
-                className="size-8 md:size-10"
+  const {
+    sessions,
+    isCreatingSession,
+    isSendingMessage,
+    createSession,
+    getSession,
+    sendMessage,
+    retryMessage,
+  } = useChat()
+
+  const activeSession = sessionId
+    ? getSession(sessionId)
+    : undefined
+
+  const [isHistoryOpen, setIsHistoryOpen] =
+    useState(
+      () => window.innerWidth >= 1024,
+    )
+
+  const [draft, setDraft] =
+    useState<ChatDraft>(() => ({
+      ...CHAT_EMPTY_DRAFT,
+      documentIds: [],
+    }))
+
+  const [pageError, setPageError] =
+    useState<string | null>(null)
+
+  const [isSubmitting, setIsSubmitting] =
+    useState(false)
+
+  const actionRef = useRef(false)
+
+  const mountedRef = useRef(false)
+
+  useEffect(() => {
+    mountedRef.current = true
+
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  const isBusy =
+    isSubmitting ||
+    isCreatingSession ||
+    isSendingMessage
+
+  const title =
+    activeSession?.title ??
+    CHAT_DEFAULT_SESSION_TITLE
+
+  // ========================================
+  // Управление черновиком
+  // ========================================
+
+  function clearDraft(): void {
+    setDraft({
+      content: '',
+      documentIds: [],
+    })
+  }
+
+  function handleContentChange(
+    content: string,
+  ): void {
+    setDraft((current) => ({
+      ...current,
+      content,
+    }))
+  }
+
+  function handleSelectPrompt(
+    prompt: string,
+  ): void {
+    if (isBusy) {
+      return
+    }
+
+    setPageError(null)
+
+    handleContentChange(prompt)
+  }
+
+  // ========================================
+  // Создание нового диалога
+  // ========================================
+
+  async function handleNewChat():
+    Promise<void> {
+    if (
+      actionRef.current ||
+      isCreatingSession ||
+      isSendingMessage
+    ) {
+      return
+    }
+
+    actionRef.current = true
+
+    setIsSubmitting(true)
+    setPageError(null)
+
+    try {
+      const session =
+        await createSession()
+
+      if (!mountedRef.current) {
+        return
+      }
+
+      clearDraft()
+
+      navigate(`/chat/${session.id}`)
+
+      if (window.innerWidth < 1024) {
+        setIsHistoryOpen(false)
+      }
+    } catch (error) {
+      if (mountedRef.current) {
+        setPageError(
+          error instanceof Error
+            ? error.message
+            : 'Не удалось создать диалог.',
+        )
+      }
+    } finally {
+      actionRef.current = false
+
+      if (mountedRef.current) {
+        setIsSubmitting(false)
+      }
+    }
+  }
+
+  // ========================================
+  // Переключение диалогов
+  // ========================================
+
+  function handleSelectSession(
+    nextSessionId: string,
+  ): void {
+    if (actionRef.current) {
+      return
+    }
+
+    if (!getSession(nextSessionId)) {
+      return
+    }
+
+    if (nextSessionId !== sessionId) {
+      clearDraft()
+      setPageError(null)
+
+      navigate(`/chat/${nextSessionId}`)
+    }
+
+    if (window.innerWidth < 1024) {
+      setIsHistoryOpen(false)
+    }
+  }
+
+  // ========================================
+  // Отправка сообщения
+  // ========================================
+
+  async function handleSubmit():
+    Promise<void> {
+    if (
+      actionRef.current ||
+      isBusy ||
+      !draft.content.trim() ||
+      draft.content.length >
+        CHAT_MAX_MESSAGE_LENGTH ||
+      draft.documentIds.length >
+        CHAT_MAX_DOCUMENTS
+    ) {
+      return
+    }
+
+    actionRef.current = true
+
+    setIsSubmitting(true)
+    setPageError(null)
+
+    const request =
+      createSendMessageRequest(draft)
+
+    try {
+      let targetSessionId =
+        activeSession?.session.id
+
+      // Если диалог ещё не создан,
+      // создаём его автоматически.
+
+      if (!targetSessionId) {
+        const session =
+          await createSession()
+
+        if (!mountedRef.current) {
+          return
+        }
+
+        targetSessionId = session.id
+
+        navigate(`/chat/${session.id}`)
+      }
+
+      // ChatProvider добавляет сообщение
+      // и выполняет демонстрационный запрос.
+
+      const sending = sendMessage(
+        targetSessionId,
+        request,
+      )
+
+      clearDraft()
+
+      await sending
+
+    } catch (error) {
+      if (mountedRef.current) {
+        setPageError(
+          error instanceof Error
+            ? error.message
+            : 'Не удалось отправить сообщение.',
+        )
+
+        setDraft({
+          content: request.content,
+          documentIds: [
+            ...(request.document_ids ?? []),
+          ],
+        })
+      }
+    } finally {
+      actionRef.current = false
+
+      if (mountedRef.current) {
+        setIsSubmitting(false)
+      }
+    }
+  }
+
+  // ========================================
+  // Повторная отправка
+  // ========================================
+
+  async function handleRetry(
+    clientMessageId: string,
+  ): Promise<void> {
+    if (
+      !activeSession ||
+      isBusy ||
+      actionRef.current
+    ) {
+      return
+    }
+
+    actionRef.current = true
+
+    setIsSubmitting(true)
+    setPageError(null)
+
+    try {
+      await retryMessage(
+        activeSession.session.id,
+        clientMessageId,
+      )
+    } catch (error) {
+      if (mountedRef.current) {
+        setPageError(
+          error instanceof Error
+            ? error.message
+            : 'Не удалось повторить отправку.',
+        )
+      }
+    } finally {
+      actionRef.current = false
+
+      if (mountedRef.current) {
+        setIsSubmitting(false)
+      }
+    }
+  }
+
+  // ========================================
+  // Проверка доступности диалога
+  // ========================================
+
+  if (sessionId && !activeSession) {
+    return (
+      <Navigate
+        to="/chat"
+        replace
+      />
+    )
+  }
+
+  // ========================================
+  // Интерфейс
+  // ========================================
+
+  return (
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+
+      <ChatToolbar
+        title={title}
+        isHistoryOpen={isHistoryOpen}
+        isCreatingSession={
+          isCreatingSession || isSubmitting
+        }
+        onToggleHistory={() =>
+          setIsHistoryOpen(
+            (current) => !current,
+          )
+        }
+        onNewChat={() => {
+          void handleNewChat()
+        }}
+      />
+
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+
+        {/* История диалогов */}
+
+        {isHistoryOpen && (
+          <>
+            <button
+              type="button"
+              aria-label="Закрыть историю диалогов"
+              onClick={() =>
+                setIsHistoryOpen(false)
+              }
+              className="absolute inset-0 z-20 bg-black/50 lg:hidden"
             />
-            </div>
 
-            <h1 className="text-center text-2xl md:text-3xl font-semibold tracking-tight">
-              Чем могу помочь?
-            </h1>
-
-            <p className="mt-3 max-w-md text-center text-sm leading-relaxed text-muted-foreground">
-              Ваше рабочее пространство для взаимодействия
-              с корпоративным AI-ассистентом.
-            </p>
-
-            <div className="mt-5 grid w-full md:mt-7 max-w-xl grid-cols-2 gap-2 md:gap-3">
-              {suggestions.map((suggestion) => {
-                const Icon = suggestion.icon
-
-                return (
-                  <button
-                    key={suggestion.title}
-                    type="button"
-                    onClick={() => setInput(suggestion.prompt)}
-                    className="group rounded-xl border border-border bg-card p-3 text-left md:p-4 transition-colors hover:border-primary/40 hover:bg-accent/40"
-                  >
-                    <Icon
-                      size={21}
-                      strokeWidth={1.7}
-                      className="mb-3 text-primary"
-                    />
-
-                    <div className="text-sm font-medium">
-                      {suggestion.title}
-                    </div>
-
-                    <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      {suggestion.description}
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        ) : (
-          <div
-            className="mx-auto max-w-3xl space-y-6 px-5 py-6"
-            aria-live="polite"
-          >
-            {messages.map((message, index) => (
-              <div key={index} className="space-y-4">
-
-                <div className="flex justify-end gap-3">
-                  <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-secondary px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap wrap-break-word">
-                    {message}
-                  </div>
-
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground">
-                    <User size={17} />
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <ShieldCheck size={20} />
-                  </div>
-
-                  <div className="rounded-xl border border-border bg-card p-4 text-sm leading-relaxed">
-                    <div className="mb-2 flex items-center gap-2 text-warning">
-                      <Info size={16} />
-                      Демонстрационный режим
-                    </div>
-
-                    <p className="text-muted-foreground">
-                      Сообщение добавлено в локальный диалог.
-                      Backend не подключён, поэтому проверка
-                      безопасности и генерация ответа
-                      не выполнялись.
-                    </p>
-                  </div>
-                </div>
-
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Поле ввода */}
-      <div className="shrink-0 px-4 pb-5 pt-3">
-        <form
-          onSubmit={handleSubmit}
-          className="mx-auto max-w-3xl"
-        >
-          <div className="rounded-2xl border border-input bg-card p-3 shadow-lg transition-colors focus-within:border-primary/60">
-            <textarea
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Enter' &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing
-                ) {
-                  event.preventDefault()
-                  event.currentTarget.form?.requestSubmit()
+            <div className="absolute inset-y-0 left-0 z-30 w-64 max-w-[85%] shrink-0 lg:static lg:z-auto lg:w-64">
+              <ChatSessionList
+                sessions={sessions}
+                activeSessionId={sessionId}
+                isCreatingSession={
+                  isCreatingSession ||
+                  isSubmitting
                 }
-              }}
-              placeholder="Введите сообщение..."
-              aria-label="Сообщение"
-              maxLength={16000}
-              rows={2}
-              className="w-full resize-none bg-transparent px-2 py-2 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
-            />
-
-            <div className="flex items-center justify-between gap-3 px-1">
-              <span className="text-[11px] text-muted-foreground">
-                {input.length} / 16000
-              </span>
-
-              <Button
-                type="submit"
-                size="icon"
-                disabled={!input.trim()}
-                aria-label="Отправить сообщение"
-              >
-                <ArrowUp size={19} />
-              </Button>
+                onSelectSession={
+                  handleSelectSession
+                }
+                onNewChat={() => {
+                  void handleNewChat()
+                }}
+              />
             </div>
-          </div>
+          </>
+        )}
 
-          <p className="mt-3 text-center text-[11px] text-muted-foreground">
-            AI Guard · Демо-режим · Backend не подключён
-          </p>
-        </form>
+        {/* Основная область чата */}
+
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+
+          {/* Ошибки страницы */}
+
+          {pageError && (
+            <div
+              role="alert"
+              className="mx-4 mt-3 flex shrink-0 items-start gap-3 rounded-lg border border-red-400/25 bg-red-400/5 p-3"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-400" />
+
+              <p className="min-w-0 flex-1 wrap-break-word text-sm text-red-400">
+                {pageError}
+              </p>
+
+              <button
+                type="button"
+                aria-label="Закрыть сообщение об ошибке"
+                onClick={() =>
+                  setPageError(null)
+                }
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Сообщения или стартовый экран */}
+
+          {activeSession &&
+          activeSession.turns.length > 0 ? (
+            <ChatMessageList
+              key={activeSession.session.id}
+              turns={activeSession.turns}
+              isSendingMessage={isBusy}
+              onRetry={(clientMessageId) => {
+                void handleRetry(
+                  clientMessageId,
+                )
+              }}
+            />
+          ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <ChatEmptyState
+                disabled={isBusy}
+                onSelectPrompt={
+                  handleSelectPrompt
+                }
+              />
+            </div>
+          )}
+
+          {/* Поле ввода */}
+
+          <ChatComposer
+            draft={draft}
+            onContentChange={
+              handleContentChange
+            }
+            onSubmit={() => {
+              void handleSubmit()
+            }}
+            isSending={isSendingMessage}
+            disabled={
+              isCreatingSession ||
+              isSubmitting
+            }
+          />
+
+        </main>
+
       </div>
+
     </div>
   )
 }

@@ -21,12 +21,15 @@ import type { Document } from '../documents.types'
 
 interface DeleteDocumentDialogProps {
   document: Document
+  busy: boolean
+  error: string
   onClose: () => void
   onConfirm: (documentId: string) => void
 }
 
 export function DeleteDocumentDialog({
   document,
+  busy, error,
   onClose,
   onConfirm,
 }: DeleteDocumentDialogProps) {
@@ -34,7 +37,7 @@ export function DeleteDocumentDialog({
     <AlertDialog
       open
       onOpenChange={(open) => {
-        if (!open) {
+        if (!open && !busy) {
           onClose()
         }
       }}
@@ -78,17 +81,22 @@ export function DeleteDocumentDialog({
           </p>
         </div>
 
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <AlertDialogFooter>
-          <AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>
             Отмена
           </AlertDialogCancel>
 
           <AlertDialogAction
-            onClick={() => onConfirm(document.id)}
+            disabled={busy}
+            onClick={event => {
+              event.preventDefault()
+              onConfirm(document.id)
+            }}
             className="bg-destructive text-white hover:bg-destructive/90"
           >
             <Trash2 className="size-4" />
-            Удалить документ
+            {busy ? 'Удаление…' : 'Удалить документ'}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

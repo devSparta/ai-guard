@@ -31,18 +31,22 @@ import type {
 } from '../documents.types'
 
 interface CreateDocumentDialogProps {
+  demo: boolean
+  busy: boolean
+  error: string
   onClose: () => void
   onSave: (values: CreateDocument) => void
 }
 
 export function CreateDocumentDialog({
+  demo, busy, error,
   onClose,
   onSave,
 }: CreateDocumentDialogProps) {
   const [name, setName] = useState('')
   const [content, setContent] = useState('')
 
-  const canSubmit =
+  const canSubmit = !busy &&
     name.trim().length > 0 &&
     name.length <= DOCUMENT_NAME_MAX_LENGTH &&
     content.trim().length > 0 &&
@@ -67,7 +71,7 @@ export function CreateDocumentDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) {
+        if (!open && !busy) {
           onClose()
         }
       }}
@@ -105,6 +109,7 @@ export function CreateDocumentDialog({
               }
               placeholder="Например, регламент работы сотрудников"
               maxLength={DOCUMENT_NAME_MAX_LENGTH}
+              disabled={busy}
               required
             />
 
@@ -127,6 +132,7 @@ export function CreateDocumentDialog({
               placeholder="Введите или вставьте текст документа..."
               maxLength={DOCUMENT_CONTENT_MAX_LENGTH}
               className="min-h-[220px] resize-y"
+              disabled={busy}
               required
             />
 
@@ -147,16 +153,17 @@ export function CreateDocumentDialog({
             <Info className="mt-0.5 size-4 shrink-0" />
 
             <p>
-              Демонстрационный режим.
-              Не добавляйте реальные конфиденциальные данные.
-              Backend пока не подключён.
+              {demo ? 'Демо-режим. Используйте вымышленные данные.'
+                : 'Текст будет отправлен на сервер AI Guard.'}
             </p>
           </div>
 
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button
               type="button"
               variant="outline"
+              disabled={busy}
               onClick={onClose}
             >
               Отмена
@@ -167,7 +174,7 @@ export function CreateDocumentDialog({
               disabled={!canSubmit}
             >
               <Plus className="size-4" />
-              Добавить документ
+              {busy ? 'Добавление…' : 'Добавить документ'}
             </Button>
           </DialogFooter>
         </form>

@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { useAuth } from '@/features/auth/useAuth'
+import { useDemoProfile } from '@/features/auth/useDemoProfile'
+import { listDocuments, mergeDocuments, createDocument, deleteDocument, documentError } from '@/features/documents/documents.api'
+import { useState, useCallback, useEffect, useRef } from 'react'
 
 import {
   Plus,
@@ -24,11 +27,53 @@ import type {
 } from '@/features/documents/documents.types'
 
 export function DocumentsPage() {
-  const [documents, setDocuments] =
-    useState<Document[]>(() => [...MOCK_DOCUMENTS])
+  const { user } = useAuth()
+  const { role } = useDemoProfile()
+  return <DocumentWorkspace key={user?.id ?? role} />
+}
+
+function DocumentWorkspace() {
+  const { api, isDemo } = useAuth()
+  const [documents, setDocuments] = useState<Document[]>(() => isDemo ? [...MOCK_DOCUMENTS] : [])
+  const [loading, setLoading] = useState(!isDemo)
+  const [next, setNext] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const [dialogError, setDialogError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const read = useRef<AbortController | null>(null)
+  const write = useRef<AbortController | null>(null)
 
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+
+  const load = useCallback(async (offset = 0) => {
+    if (!api) return
+    read.current?.abort()
+    const controller = new AbortController()
+    read.current = controller
+    setLoading(true)
+    setError('')
+    try {
+      const result = await listDocuments(api, offset, controller.signal)
+      if (controller.signal.aborted) return
+      setDocuments(old => mergeDocuments(offset ? old : [], result.items))
+      setNext(result.next)
+      if (!offset) setPage(1)
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(documentError(cause))
+    } finally {
+      if (!controller.signal.aborted) setLoading(false)
+    }
+  }, [api])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(), 0)
+    return () => {
+      window.clearTimeout(timer)
+      read.current?.abort()
+      write.current?.abort()
+    }
+  }, [load])
 
   const [isCreateDialogOpen, setIsCreateDialogOpen] =
     useState(false)
@@ -65,71 +110,41 @@ export function DocumentsPage() {
     setPage(1)
   }
 
-  function handleCreate() {
-    setNotice('')
-    setIsCreateDialogOpen(true)
-  }
-
-  function handleSaveDocument(
-    values: CreateDocument,
-  ) {
-    const newDocument: Document = {
-      id: crypto.randomUUID(),
-      name: values.name,
-      created_at: new Date().toISOString(),
+  async function change(values: CreateDocument | string) {
+    if (write.current || loading || (!api && !isDemo)) return
+    const controller = new AbortController()
+    write.current = controller
+    setBusy(true)
+    setDialogError('')
+    try {
+      if (typeof values === 'string') {
+        if (api) await deleteDocument(api, values, controller.signal)
+        if (controller.signal.aborted) return
+        setDocuments(old => old.filter(doc => doc.id !== values))
+        setDocumentToDelete(null)
+        setNotice('Документ удалён.')
+      } else {
+        if (api) await createDocument(api, values, controller.signal)
+        else {
+          const item = { id: crypto.randomUUID(), name: values.name, created_at: new Date().toISOString() }
+          setDocuments(old => [item, ...old])
+        }
+        if (controller.signal.aborted) return
+        setIsCreateDialogOpen(false)
+        setSearch('')
+        setPage(1)
+        setNotice('Документ добавлен.')
+      }
+      if (api) {
+        setNext(null)
+        await load()
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setDialogError(documentError(cause, true))
+    } finally {
+      write.current = null
+      if (!controller.signal.aborted) setBusy(false)
     }
-
-    setDocuments((current) => [
-      newDocument,
-      ...current,
-    ])
-
-    setSearch('')
-    setPage(1)
-    setIsCreateDialogOpen(false)
-
-    setNotice(
-      'Демонстрационный документ успешно добавлен.',
-    )
-  }
-
-  function handleDeleteRequest(
-    document: Document,
-  ) {
-    setNotice('')
-    setDocumentToDelete(document)
-  }
-
-  function handleDeleteDocument(
-    documentId: string,
-  ) {
-    const remainingDocuments = documents.filter(
-      (document) => document.id !== documentId,
-    )
-
-    const remainingFiltered = filterDocuments(
-      remainingDocuments,
-      search,
-    )
-
-    const nextTotalPages = Math.max(
-      1,
-      Math.ceil(
-        remainingFiltered.length / DOCUMENTS_PAGE_SIZE,
-      ),
-    )
-
-    setDocuments(remainingDocuments)
-
-    setPage((current) =>
-      Math.min(current, nextTotalPages),
-    )
-
-    setDocumentToDelete(null)
-
-    setNotice(
-      'Демонстрационный документ успешно удалён.',
-    )
   }
 
   return (
@@ -148,19 +163,32 @@ export function DocumentsPage() {
 
         <Button
           type="button"
-          onClick={handleCreate}
+          disabled={busy || loading}
+          onClick={() => {
+            setDialogError('')
+            setNotice('')
+            setIsCreateDialogOpen(true)
+          }}
         >
           <Plus className="size-4" />
           Добавить документ
         </Button>
       </div>
 
-      <div className="flex items-center gap-2 rounded-lg border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-400">
-        <span className="size-2 shrink-0 rounded-full bg-amber-400" />
-
-        Отображаются демонстрационные данные.
-        Backend не подключён.
-      </div>
+      {isDemo ? (
+        <p className="text-sm text-warning">Демо-режим. Изменения временные.</p>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">
+            {loading ? 'Загружаем документы…' : 'Поиск и счётчик учитывают загруженные документы.'}
+          </p>
+          <Button variant="outline" disabled={busy || loading} onClick={() => {
+            setNotice('')
+            void load()
+          }}>Обновить</Button>
+        </div>
+      )}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       {notice && (
         <div
@@ -173,6 +201,7 @@ export function DocumentsPage() {
         </div>
       )}
 
+      {(!loading && !error || documents.length > 0) && <>
       <DocumentStatsCards
         totalCount={documents.length}
       />
@@ -186,7 +215,12 @@ export function DocumentsPage() {
         documents={visibleDocuments}
         totalCount={documents.length}
         filteredCount={filteredDocuments.length}
-        onDelete={handleDeleteRequest}
+        onDelete={doc => {
+          if (busy || loading) return
+          setDialogError('')
+          setNotice('')
+          setDocumentToDelete(doc)
+        }}
       />
 
       <DocumentsPagination
@@ -195,30 +229,29 @@ export function DocumentsPage() {
         onChange={setPage}
       />
 
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        Документы могут использоваться в качестве
-        дополнительного контекста при работе с AI.
-        Проверки безопасности выполняются на стороне Backend.
-        Frontend не принимает решения безопасности самостоятельно.
-        Демонстрационные изменения временные.
-      </p>
+      {next !== null && (
+        <Button disabled={loading || busy} variant="outline" onClick={() => void load(next)}>
+          Загрузить ещё
+        </Button>
+      )}
+      </>}
 
       {isCreateDialogOpen && (
-        <CreateDocumentDialog
+        <CreateDocumentDialog demo={isDemo} busy={busy} error={dialogError}
           onClose={() =>
             setIsCreateDialogOpen(false)
           }
-          onSave={handleSaveDocument}
+          onSave={change}
         />
       )}
 
       {documentToDelete && (
-        <DeleteDocumentDialog
+        <DeleteDocumentDialog busy={busy} error={dialogError}
           document={documentToDelete}
           onClose={() =>
             setDocumentToDelete(null)
           }
-          onConfirm={handleDeleteDocument}
+          onConfirm={change}
         />
       )}
     </div>

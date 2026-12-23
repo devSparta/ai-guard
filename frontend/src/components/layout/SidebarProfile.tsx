@@ -44,7 +44,7 @@ export function SidebarProfile({
   collapsed,
 }: SidebarProfileProps) {
   const { role, setRole } = useDemoProfile()
-  const { logout } = useAuth()
+  const { logout, user } = useAuth()
 
   return (
     <div
@@ -58,8 +58,8 @@ export function SidebarProfile({
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label="Выбрать демонстрационную роль"
-            title="Выбрать демонстрационную роль"
+            aria-label={user ? 'Профиль пользователя' : 'Выбрать демонстрационную роль'}
+            title={user ? 'Профиль пользователя' : 'Выбрать демонстрационную роль'}
             className={cn(
               'flex items-center rounded-lg',
               'transition-colors',
@@ -85,8 +85,8 @@ export function SidebarProfile({
                     {ROLE_LABELS[role]}
                   </div>
 
-                  <div className="text-xs text-muted-foreground">
-                    Демо-профиль
+                  <div className="truncate text-xs text-muted-foreground">
+                    {user?.email ?? 'Демо-профиль'}
                   </div>
                 </div>
 
@@ -105,6 +105,14 @@ export function SidebarProfile({
           sideOffset={8}
           className="w-60"
         >
+          {user ? (
+            <DropdownMenuLabel className="break-words">
+              {user.email}
+              <div className="text-xs text-muted-foreground">
+                {user.roles.map(item => ROLE_LABELS[item]).join(', ')}
+              </div>
+            </DropdownMenuLabel>
+          ) : <>
           <DropdownMenuLabel>
             Демонстрационная роль
           </DropdownMenuLabel>
@@ -142,6 +150,7 @@ export function SidebarProfile({
             Переключение ролей доступно только
             в демонстрационном режиме.
           </div>
+          </>}
           <DropdownMenuSeparator />
             <DropdownMenuItem
             onSelect={logout}

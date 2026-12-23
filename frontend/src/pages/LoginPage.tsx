@@ -16,7 +16,7 @@ import {
 import { useAuth } from '@/features/auth/useAuth'
 
 export function LoginPage() {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, notice } = useAuth()
 
   if (isAuthenticated) {
     return (
@@ -64,16 +64,16 @@ export function LoginPage() {
 
                 <div>
                   <p className="text-xs font-medium text-amber-400">
-                    Демонстрационный режим
+                    Вход через API
                   </p>
 
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    Серверная авторизация недоступна.
-                    Используйте только вымышленные данные.
+                    Для входа нужен сервер AI Guard. Без сервера доступен отдельный демо-режим.
                   </p>
                 </div>
               </div>
 
+              {notice && <p role="alert" className="text-sm text-warning">{notice}</p>}
               <LoginForm />
 
               <div className="flex items-center gap-3">

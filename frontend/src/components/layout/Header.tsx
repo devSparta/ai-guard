@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/useAuth'
 
 import { useLocation } from 'react-router-dom'
 import { PanelLeft } from 'lucide-react'
@@ -12,6 +13,7 @@ interface HeaderProps {
 export function Header({
   onToggleSidebar,
 }: HeaderProps) {
+  const { isDemo } = useAuth()
   const { pathname } = useLocation()
 
   const currentPage = navigationGroups
@@ -44,7 +46,7 @@ export function Header({
 
       <div className="flex shrink-0 items-center gap-2 text-xs text-warning">
         <span className="size-2 rounded-full bg-warning" />
-        <span>Демо-режим</span>
+        <span>{isDemo ? 'Демо-режим' : 'Вход через API · Данные демо'}</span>
       </div>
     </header>
   )

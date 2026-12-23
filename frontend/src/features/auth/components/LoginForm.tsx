@@ -1,3 +1,5 @@
+import { useAuth } from '../useAuth'
+import { loginError } from '../auth.api'
 import {
   useState,
   useRef,
@@ -24,8 +26,6 @@ import { Label } from '@/components/ui/label'
 
 import {
   DEFAULT_ORGANIZATION,
-  AUTH_MOCK_DELAY_MS,
-  AUTH_BACKEND_UNAVAILABLE_MESSAGE,
 } from '../auth.constants'
 
 import {
@@ -39,6 +39,7 @@ import type {
 } from '../auth.types'
 
 export function LoginForm() {
+  const { login } = useAuth()
   const [values, setValues] =
     useState<LoginRequest>({
       email: '',
@@ -103,18 +104,9 @@ export function LoginForm() {
     setIsLoading(true)
 
     try {
-      // Имитация ожидания ответа сервера.
-      // Реальный HTTP-запрос не выполняется.
-      await new Promise<void>((resolve) => {
-        window.setTimeout(
-          resolve,
-          AUTH_MOCK_DELAY_MS,
-        )
-      })
-
-      setSubmitError(
-        AUTH_BACKEND_UNAVAILABLE_MESSAGE,
-      )
+      await login(values)
+    } catch (error) {
+      setSubmitError(loginError(error))
     } finally {
       setValues((previous) => ({
         ...previous,

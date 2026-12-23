@@ -1,3 +1,4 @@
+import { useAuth } from './useAuth'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -38,19 +39,26 @@ interface DemoProfileProviderProps {
 export function DemoProfileProvider({
   children,
 }: DemoProfileProviderProps) {
-  const [role, setRole] =
+  const { user } = useAuth()
+  const [demoRole, setDemoRole] =
     useState<UserRole>(getInitialRole)
 
   useEffect(() => {
     try {
       sessionStorage.setItem(
         DEMO_ROLE_STORAGE_KEY,
-        role,
+        demoRole,
       )
     } catch {
       // Продолжаем работу без сохранения роли.
     }
-  }, [role])
+  }, [demoRole])
+
+  const role = !user ? demoRole : user.roles.includes('ADMIN') ? 'ADMIN'
+    : user.roles.includes('SECURITY_ANALYST') ? 'SECURITY_ANALYST' : 'USER'
+  function setRole(next: UserRole) {
+    if (!user) setDemoRole(next)
+  }
 
   const canViewSecurity =
     role === 'SECURITY_ANALYST' ||

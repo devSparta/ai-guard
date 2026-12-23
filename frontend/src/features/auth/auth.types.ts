@@ -29,7 +29,7 @@ export type AuthState =
     }
   | {
       status: 'authenticated'
-      session: DemoSession
+      session: DemoSession | { mode: 'server'; user: AuthUser; api: ReturnType<typeof import('../../api/client').createApiClient> }
     }
 
 export interface LoginFormErrors {

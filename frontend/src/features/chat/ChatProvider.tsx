@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/useAuth'
 import {
   useRef,
   useState,
@@ -49,9 +50,10 @@ const EMPTY_SESSIONS: ChatSessionView[] = []
 export function ChatProvider({
   children,
 }: ChatProviderProps) {
+  const { user } = useAuth()
   const { role } = useDemoProfile()
 
-  const userId = DEMO_USER_IDS[role]
+  const userId = user?.id ?? DEMO_USER_IDS[role]
 
   const [store, setStore] =
     useState<ChatStore>({})

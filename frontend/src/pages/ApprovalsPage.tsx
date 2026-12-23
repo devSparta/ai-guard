@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/useAuth'
 import { useState } from 'react'
 
 import {
@@ -68,9 +69,10 @@ interface ApprovalNotice {
 }
 
 export function ApprovalsPage() {
+  const { user } = useAuth()
   const { role } = useDemoProfile()
 
-  const currentUserId = DEMO_USER_IDS[role]
+  const currentUserId = user?.id ?? DEMO_USER_IDS[role]
 
   const [approvals, setApprovals] =
     useState<Approval[]>(createMockApprovals)

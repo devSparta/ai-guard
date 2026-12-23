@@ -1,3 +1,5 @@
+import { useChat } from '../useChat'
+import { useAuth } from '@/features/auth/useAuth'
 import {
   MessageSquare,
   MessagesSquare,
@@ -30,6 +32,8 @@ export function ChatSessionList({
   onSelectSession,
   onNewChat,
 }: ChatSessionListProps) {
+  const { listError, listBusy, nextList, loadList } = useChat()
+  const { isDemo } = useAuth()
   return (
     <aside
       id="chat-session-list"
@@ -167,10 +171,15 @@ export function ChatSessionList({
       {/* Информация о хранении */}
 
       <div className="shrink-0 border-t border-border p-3">
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Демо-диалоги хранятся до обновления
-          страницы или выхода из системы.
-        </p>
+        {isDemo ? <p className="text-xs text-muted-foreground">Демо-диалоги хранятся до обновления страницы или выхода.</p> : (
+          <>
+            {listError && <p className="text-xs text-destructive" role="alert">{listError}</p>}
+            <Button variant="outline" className="w-full" disabled={listBusy}
+              onClick={() => void loadList(nextList ?? 0)}>
+              {listBusy ? 'Загрузка…' : listError ? 'Повторить' : nextList ? 'Ещё диалоги' : 'Обновить список'}
+            </Button>
+          </>
+        )}
       </div>
     </aside>
   )

@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/useAuth'
 import {
   ShieldCheck,
   ShieldX,
@@ -22,6 +23,7 @@ interface AssistantMessageProps {
 export function AssistantMessage({
   response,
 }: AssistantMessageProps) {
+  const { isDemo } = useAuth()
   const {
     message,
     security,
@@ -49,9 +51,7 @@ export function AssistantMessage({
           </div>
 
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Выберите готовый демонстрационный
-            сценарий. Реальная обработка запроса
-            без Backend невозможна.
+            В этом режиме доступны только тестовые сценарии.
           </p>
         </div>
       )
@@ -165,7 +165,7 @@ export function AssistantMessage({
 
           <span>·</span>
 
-          <span>Демо-ответ</span>
+          <span>{isDemo ? 'Демо-ответ' : 'Ответ сервера'}</span>
         </div>
 
         {renderResult()}

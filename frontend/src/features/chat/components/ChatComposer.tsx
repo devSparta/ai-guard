@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/useAuth'
 import {
   ArrowUp,
   Paperclip,
@@ -38,6 +39,7 @@ export function ChatComposer({
   isSending,
   disabled = false,
 }: ChatComposerProps) {
+  const { isDemo } = useAuth()
   const contentLength =
     draft.content.length
 
@@ -186,7 +188,7 @@ export function ChatComposer({
           <Info className="size-3 shrink-0" />
 
           <span>
-            AI Guard · Демо-режим · Backend не подключён
+            {isDemo ? 'AI Guard · Демо-режим' : 'AI Guard · Чат через API'}
           </span>
         </div>
 

@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/useAuth'
 import {
   ClipboardCheck,
   Eye,
@@ -34,6 +35,7 @@ function formatExpiration(value: string): string {
 export function ChatPendingApproval({
   approval,
 }: ChatPendingApprovalProps) {
+  const { isDemo } = useAuth()
   const isConfirmation =
     approval.kind === 'REQUIRE_CONFIRMATION'
 
@@ -107,18 +109,17 @@ export function ChatPendingApproval({
 
       </div>
 
-      <Link
+      {isDemo && <Link
         to="/approvals"
         className="inline-flex items-center gap-2 rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         Открыть раздел согласований
 
         <ArrowUpRight className="size-3.5" />
-      </Link>
+      </Link>}
 
       <p className="text-[11px] leading-relaxed text-muted-foreground">
-        Демо-режим: синхронизация согласований
-        между разделами пока не подключена.
+        {isDemo ? 'Демонстрационная заявка.' : 'Возобновление через интерфейс пока недоступно.'}
       </p>
 
     </section>

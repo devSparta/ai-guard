@@ -1,3 +1,6 @@
+import { useAuth } from '@/features/auth/useAuth'
+import { ChatDocuments } from '@/features/chat/components/ChatDocuments'
+import type { ChatDocument } from '@/features/chat/chat.types'
 import {
   useEffect,
   useRef,
@@ -60,9 +63,11 @@ import {
 
 export function ChatPage() {
   const { role } = useDemoProfile()
+  const { user } = useAuth()
+  const { sessionId } = useParams()
 
   return (
-    <ChatWorkspace key={role} />
+    <ChatWorkspace key={JSON.stringify([user?.id ?? role, sessionId])} />
   )
 }
 
@@ -71,12 +76,16 @@ export function ChatPage() {
 // ==========================================
 
 function ChatWorkspace() {
+  const { api } = useAuth()
+  const [picker, setPicker] = useState(false)
+  const [attached, setAttached] = useState<ChatDocument[]>([])
   const navigate = useNavigate()
 
   const { sessionId } =
     useParams<{ sessionId: string }>()
 
   const {
+    historyError, historyBusy, loadHistory, cooldown,
     sessions,
     isCreatingSession,
     isSendingMessage,
@@ -119,7 +128,9 @@ function ChatWorkspace() {
     }
   }, [])
 
+  const waiting = !!(api && sessionId && !activeSession?.loaded)
   const isBusy =
+    waiting || cooldown > 0 ||
     isSubmitting ||
     isCreatingSession ||
     isSendingMessage
@@ -133,6 +144,7 @@ function ChatWorkspace() {
   // ========================================
 
   function clearDraft(): void {
+    setAttached([])
     setDraft({
       content: '',
       documentIds: [],
@@ -218,7 +230,7 @@ function ChatWorkspace() {
   function handleSelectSession(
     nextSessionId: string,
   ): void {
-    if (actionRef.current) {
+    if (isCreatingSession) {
       return
     }
 
@@ -285,7 +297,7 @@ function ChatWorkspace() {
       }
 
       // ChatProvider добавляет сообщение
-      // и выполняет демонстрационный запрос.
+      // и отправляет запрос.
 
       const sending = sendMessage(
         targetSessionId,
@@ -366,7 +378,7 @@ function ChatWorkspace() {
   // Проверка доступности диалога
   // ========================================
 
-  if (sessionId && !activeSession) {
+  if (!api && sessionId && !activeSession) {
     return (
       <Navigate
         to="/chat"
@@ -462,7 +474,18 @@ function ChatWorkspace() {
             </div>
           )}
 
-          {/* Сообщения или стартовый экран */}
+          {historyError && <div role="alert" className="p-3 text-sm text-destructive">
+            {historyError} <button className="underline" onClick={() => sessionId && void loadHistory(sessionId, activeSession?.next ?? 0)}>Повторить</button>
+          </div>}
+          {activeSession?.next && !historyError && (
+            <button className="p-2 text-sm text-primary" disabled={historyBusy || isBusy}
+              onClick={() => void loadHistory(activeSession.session.id, activeSession.next ?? 0)}>
+              {historyBusy ? 'Загрузка…' : 'Показать предыдущие сообщения'}
+            </button>
+          )}
+          {waiting ? <div className="flex-1 p-6 text-sm text-muted-foreground">
+            {historyError ? 'Выберите другой диалог или повторите загрузку.' : 'Загрузка истории…'}
+          </div> : (<>
 
           {activeSession &&
           activeSession.turns.length > 0 ? (
@@ -487,9 +510,24 @@ function ChatWorkspace() {
             </div>
           )}
 
-          {/* Поле ввода */}
+          </>)}
+          {cooldown > 0 && <p role="status" className="text-center text-sm text-warning">Отправка доступна через {cooldown} с.</p>}
+          {picker && <ChatDocuments selected={attached} onClose={() => setPicker(false)} onSave={rows => {
+            setAttached(rows)
+            setDraft(old => ({ ...old, documentIds: rows.map(d => d.id) }))
+            setPicker(false)
+          }} />}
+          {attached.length > 0 && <div className="mx-auto flex max-w-3xl flex-wrap gap-2 px-4">
+            {attached.map(doc => <button key={doc.id} disabled={isBusy} title={doc.name}
+              aria-label={'Открепить ' + doc.name} className="max-w-48 truncate rounded-lg border bg-card px-2 py-1 text-xs"
+              onClick={() => {
+                setAttached(old => old.filter(d => d.id !== doc.id))
+                setDraft(old => ({ ...old, documentIds: old.documentIds.filter(id => id !== doc.id) }))
+              }}>× {doc.name}</button>)}
+          </div>}
 
           <ChatComposer
+            onOpenDocuments={api ? () => setPicker(true) : undefined}
             draft={draft}
             onContentChange={
               handleContentChange
@@ -498,10 +536,7 @@ function ChatWorkspace() {
               void handleSubmit()
             }}
             isSending={isSendingMessage}
-            disabled={
-              isCreatingSession ||
-              isSubmitting
-            }
+            disabled={isBusy}
           />
 
         </main>

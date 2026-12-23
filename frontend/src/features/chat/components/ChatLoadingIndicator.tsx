@@ -32,8 +32,7 @@ export function ChatLoadingIndicator() {
               </p>
 
               <p className="text-xs leading-relaxed text-muted-foreground">
-                Ожидание демонстрационного
-                результата проверки.
+                Ожидание результата проверки.
               </p>
             </div>
           </div>

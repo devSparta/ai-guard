@@ -88,6 +88,8 @@ export interface ChatDemoScenario {
 export interface ChatSessionView {
   session: ChatSession
   title: string
+  loaded?: boolean
+  next?: number | null
   turns: ChatTurn[]
 }
 
@@ -96,6 +98,14 @@ export interface ChatSessionView {
 // ==========================================
 
 export interface ChatContextValue {
+  listError: string
+  listBusy: boolean
+  nextList: number | null
+  loadList: (offset: number) => Promise<void>
+  historyError: string
+  historyBusy: boolean
+  loadHistory: (id: string, offset: number) => Promise<void>
+  cooldown: number
   sessions: ChatSessionView[]
 
   isCreatingSession: boolean

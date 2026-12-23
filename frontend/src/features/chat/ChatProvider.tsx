@@ -1,3 +1,7 @@
+import { useCallback, useEffect } from 'react'
+import { useMatch } from 'react-router-dom'
+import { ApiError } from '@/api/client'
+import { getChats, historyPage, newChat, prependHistory, submitChat, chatError } from './chat.api'
 import { useAuth } from '@/features/auth/useAuth'
 import {
   useRef,
@@ -50,7 +54,7 @@ const EMPTY_SESSIONS: ChatSessionView[] = []
 export function ChatProvider({
   children,
 }: ChatProviderProps) {
-  const { user } = useAuth()
+  const { user, api } = useAuth()
   const { role } = useDemoProfile()
 
   const userId = user?.id ?? DEMO_USER_IDS[role]
@@ -71,6 +75,98 @@ export function ChatProvider({
 
   const [sendingUsers, setSendingUsers] =
     useState<Set<string>>(() => new Set())
+
+  const [listError, setListError] = useState('')
+  const [listBusy, setListBusy] = useState(false)
+  const [nextList, setNextList] = useState<number | null>(0)
+  const [historyError, setHistoryError] = useState('')
+  const [historyBusy, setHistoryBusy] = useState(false)
+  const [retryAt, setRetryAt] = useState(0)
+  const [cooldown, setCooldown] = useState(0)
+  const listRef = useRef<AbortController | null>(null)
+  const historyRef = useRef<AbortController | null>(null)
+  const route = useMatch('/chat/:sessionId')
+  const selectedId = route?.params.sessionId
+  const inChat = !!useMatch('/chat/*')
+
+  useEffect(() => {
+    if (!retryAt) return
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000))
+      setCooldown(seconds)
+      if (!seconds) clearInterval(timer)
+    }
+    const timer = setInterval(tick, 500)
+    return () => clearInterval(timer)
+  }, [retryAt])
+
+  const loadList = useCallback(async (offset: number) => {
+    if (!api) return
+    listRef.current?.abort()
+    const c = new AbortController()
+    listRef.current = c
+    setListBusy(true)
+    setListError('')
+    try {
+      const { rows, next } = await getChats(api, offset, c.signal)
+      if (c.signal.aborted) return
+      const old = storeRef.current[userId] ?? []
+      const ids = new Set(old.map(v => v.session.id))
+      const added = rows.filter(v => !ids.has(v.session.id))
+      storeRef.current = { ...storeRef.current, [userId]: [...old, ...added] }
+      setStore(storeRef.current)
+      setNextList(next)
+    } catch (e) {
+      if (!c.signal.aborted) setListError(chatError(e))
+    } finally {
+      if (!c.signal.aborted) setListBusy(false)
+    }
+  }, [api, userId])
+
+  useEffect(() => {
+    if (!api || !inChat) return
+    const timer = setTimeout(() => void loadList(0), 0)
+    return () => { clearTimeout(timer); listRef.current?.abort() }
+  }, [api, inChat, loadList])
+
+  const loadHistory = useCallback(async (id: string, offset: number) => {
+    if (!api) return
+    historyRef.current?.abort()
+    const c = new AbortController()
+    historyRef.current = c
+    setHistoryBusy(true)
+    setHistoryError('')
+    try {
+      const { rows, next } = await historyPage(api, id, offset, c.signal)
+      if (c.signal.aborted) return
+      const all = storeRef.current[userId] ?? []
+      const old = all.find(v => v.session.id === id)
+      const turns = prependHistory(rows, old?.turns ?? [])
+      const view: ChatSessionView = {
+        session: old?.session ?? { id, created_at: rows[0]?.createdAt ?? '' },
+        title: old?.title ?? 'Диалог · ' + id.slice(-8),
+        turns, loaded: true, next,
+      }
+      storeRef.current = { ...storeRef.current, [userId]: old
+        ? all.map(v => v.session.id === id ? view : v) : [view, ...all] }
+      setStore(storeRef.current)
+    } catch (e) {
+      if (!c.signal.aborted) setHistoryError(chatError(e))
+    } finally {
+      if (!c.signal.aborted) setHistoryBusy(false)
+    }
+  }, [api, userId])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setHistoryError('')
+      setHistoryBusy(false)
+      if (api && selectedId && !storeRef.current[userId]?.find(v => v.session.id === selectedId)?.loaded) {
+        void loadHistory(selectedId, 0)
+      }
+    }, 0)
+    return () => { clearTimeout(timer); historyRef.current?.abort() }
+  }, [api, selectedId, loadHistory, userId])
 
   const sessions =
     store[userId] ?? EMPTY_SESSIONS
@@ -148,11 +244,12 @@ export function ChatProvider({
 
     try {
       const session =
-        await createMockChatSession()
+        api ? await newChat(api) : await createMockChatSession()
 
       const sessionView: ChatSessionView = {
         session,
         title: CHAT_DEFAULT_SESSION_TITLE,
+        loaded: true,
         turns: [],
       }
 
@@ -165,6 +262,9 @@ export function ChatProvider({
       }))
 
       return session
+    } catch (error) {
+      if (api) throw new Error(chatError(error), { cause: error })
+      throw error
     } finally {
       creatingUsersRef.current.delete(ownerId)
 
@@ -226,18 +326,25 @@ export function ChatProvider({
       })
 
       const response =
-        await sendMockChatMessage(turn.request)
+        api ? await submitChat(api, sessionId, turn.request) : await sendMockChatMessage(turn.request)
 
+      updateSession(ownerId, sessionId, current => ({
+        ...current, next: current.next ? current.next + 1 : current.next,
+      }))
       replaceTurn({
         ...base,
         status: 'success',
         response,
       })
     } catch (error) {
+      if (error instanceof ApiError && error.status === 429 && error.retryAfterSeconds) {
+        setRetryAt(Date.now() + error.retryAfterSeconds * 1000)
+        setCooldown(error.retryAfterSeconds)
+      }
       replaceTurn({
         ...base,
         status: 'error',
-        error:
+        error: api ? chatError(error) :
           error instanceof Error
             ? error.message
             : 'Не удалось отправить сообщение.',
@@ -364,6 +471,8 @@ export function ChatProvider({
   return (
     <ChatContext.Provider
       value={{
+        listError, listBusy, nextList, loadList,
+        historyError, historyBusy, loadHistory, cooldown,
         sessions,
         isCreatingSession,
         isSendingMessage,

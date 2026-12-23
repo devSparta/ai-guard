@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/useAuth'
 import {
   ShieldCheck,
   FileSearch,
@@ -37,6 +38,7 @@ export function ChatEmptyState({
   onSelectPrompt,
   disabled = false,
 }: ChatEmptyStateProps) {
+  const { isDemo } = useAuth()
   return (
     <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center px-4 py-4">
 
@@ -96,7 +98,7 @@ export function ChatEmptyState({
         })}
       </div>
 
-      {/* Демонстрационные сценарии */}
+      {isDemo && <>
 
       <div className="mt-3 w-full max-w-xl rounded-lg border border-border bg-card/50 p-3">
 
@@ -150,6 +152,7 @@ export function ChatEmptyState({
         Реальная обработка запросов и оценка угроз
         в демо-режиме не выполняются.
       </p>
+      </>}
 
     </div>
   )

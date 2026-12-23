@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/useAuth'
 import {
   ShieldCheck,
   Info,
@@ -31,6 +32,7 @@ const severityColors: Record<ChatSeverity, string> = {
 export function ChatSecurityCard({
   security,
 }: ChatSecurityCardProps) {
+  const { isDemo } = useAuth()
   const isFixtureOnly =
     security.reason_codes.includes(
       'FIXTURE_ONLY',
@@ -65,7 +67,7 @@ export function ChatSecurityCard({
         </div>
 
         <span className="rounded-md border border-border px-2 py-1 text-[10px] text-muted-foreground">
-          Демо-результат
+          {isDemo ? 'Демо-результат' : 'Результат API'}
         </span>
 
       </div>

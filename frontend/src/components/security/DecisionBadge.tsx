@@ -1,7 +1,6 @@
 
 import {
   CheckCircle2,
-  ScanEye,
   ClipboardCheck,
   Eye,
   ShieldX,
@@ -19,11 +18,6 @@ const decisionConfig = {
     label: 'Разрешено',
     color: '#2dd4bf',
     icon: CheckCircle2,
-  },
-  ALLOW_WITH_MASKING: {
-    label: 'Маскирование',
-    color: '#60a5fa',
-    icon: ScanEye,
   },
   REQUIRE_CONFIRMATION: {
     label: 'Подтверждение',

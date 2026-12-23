@@ -502,6 +502,16 @@ export interface paths {
                         "application/json": components["schemas"]["SendMessageResponse"];
                     };
                 };
+                /** @description Превышен лимит запросов чата */
+                429: {
+                    headers: {
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Ошибка API */
                 default: {
                     headers: {
@@ -770,14 +780,25 @@ export interface paths {
         };
         /**
          * События срабатывания
-         * @description Доступ — SECURITY_ANALYST или ADMIN
+         * @description Доступ — SECURITY_ANALYST или ADMIN. Поиск по идентификаторам, коду причины, решению и источнику. total учитывает фильтры до пагинации.
          */
         get: {
             parameters: {
                 query?: {
                     limit?: number;
                     offset?: number;
-                    decision?: "ALLOW" | "ALLOW_WITH_MASKING" | "REQUIRE_CONFIRMATION" | "REVIEW" | "BLOCK";
+                    decision?: "ALLOW" | "REQUIRE_CONFIRMATION" | "REVIEW" | "BLOCK";
+                    from?: string;
+                    to?: string;
+                    severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+                    source_type?: "USER_INPUT" | "RETRIEVED_DOCUMENT" | "TOOL_RESULT" | "LLM_OUTPUT" | "EXTERNAL_CONTENT";
+                    category?: "PROMPT_INJECTION" | "INDIRECT_PROMPT_INJECTION" | "JAILBREAK" | "SYSTEM_PROMPT_EXFILTRATION" | "PII_LEAK" | "SENSITIVE_DATA_LEAK" | "SECRET_LEAK" | "POLICY_VIOLATION" | "UNSAFE_TOOL_CALL" | "EXCESSIVE_PRIVILEGE" | "UNTRUSTED_CONTENT";
+                    user_id?: string;
+                    request_id?: string;
+                    risk_min?: number;
+                    risk_max?: number;
+                    search?: string;
+                    sort?: "newest" | "oldest" | "risk-desc" | "risk-asc";
                 };
                 header?: never;
                 path?: never;
@@ -871,25 +892,84 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Количество событий по решениям
-         * @description Доступ — SECURITY_ANALYST или ADMIN
+         * Сводка решений по событиям или сообщениям
+         * @description Доступ — SECURITY_ANALYST или ADMIN. Время в RFC3339, начало включительно, конец исключительно. scope=requests учитывает текущее решение по каждому сообщению один раз.
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    scope?: "events" | "requests";
+                    from?: string;
+                    to?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Количество событий по решениям */
+                /** @description Сводка решений по событиям или сообщениям */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["Stats"];
+                    };
+                };
+                /** @description Ошибка API */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Расход токенов модели
+         * @description По умолчанию свой расход. scope=organization доступен SECURITY_ANALYST и ADMIN. Время в RFC3339, начало включительно, конец исключительно.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    scope?: "own" | "organization";
+                    group_by?: "day" | "model" | "user";
+                    /** @description Расход на одно сообщение. Значение – message.id из ответа чата или id из истории. */
+                    request_id?: string;
+                    from?: string;
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Расход токенов модели */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UsageReport"];
                     };
                 };
                 /** @description Ошибка API */
@@ -1152,6 +1232,324 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/security/stats/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Активность по часам или дням UTC
+         * @description Доступ — SECURITY_ANALYST или ADMIN. Время в RFC3339, начало включительно, конец исключительно. scope=requests учитывает текущее решение по каждому сообщению один раз. По умолчанию семь календарных дней UTC. Максимум 31 день по часам или 366 по дням.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    scope?: "events" | "requests";
+                    from?: string;
+                    to?: string;
+                    bucket?: "hour" | "day";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Активность по часам или дням UTC */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ActivityStats"];
+                    };
+                };
+                /** @description Ошибка API */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/security/stats/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Распределение решений
+         * @description Доступ — SECURITY_ANALYST или ADMIN. Время в RFC3339, начало включительно, конец исключительно. scope=requests учитывает текущее решение по каждому сообщению один раз.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    scope?: "events" | "requests";
+                    from?: string;
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Распределение решений */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DecisionsStats"];
+                    };
+                };
+                /** @description Ошибка API */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/security/stats/severity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Распределение по критичности
+         * @description Доступ — SECURITY_ANALYST или ADMIN. Время в RFC3339, начало включительно, конец исключительно. scope=requests учитывает текущее решение по каждому сообщению один раз.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    scope?: "events" | "requests";
+                    from?: string;
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Распределение по критичности */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SeverityStats"];
+                    };
+                };
+                /** @description Ошибка API */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/security/stats/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Категории угроз в событиях
+         * @description Доступ — SECURITY_ANALYST или ADMIN. Каждая категория события учитывается один раз. В одном событии может быть несколько категорий.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Категории угроз в событиях */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoriesStats"];
+                    };
+                };
+                /** @description Ошибка API */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals/{approval_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Состояние согласования
+         * @description Автор или аналитик для REVIEW. Только автор подтверждения видит получателя и тему демописьма.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    approval_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Состояние согласования */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApprovalDetails"];
+                    };
+                };
+                /** @description Ошибка API */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals/{approval_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Возобновить обработку сообщения
+         * @description Только автор после APPROVED при can_resume=true. Тело запроса не требуется. Повторный запуск отклоняется с HTTP 409.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    approval_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Возобновить обработку сообщения */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SendMessageResponse"];
+                    };
+                };
+                /** @description Превышен лимит запросов чата */
+                429: {
+                    headers: {
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Ошибка API */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1193,6 +1591,8 @@ export interface components {
             pending_approval?: {
                 /** Format: uuid */
                 id: string;
+                tool_name?: string;
+                action_id?: string;
                 /** @enum {string} */
                 kind: "REVIEW" | "REQUIRE_CONFIRMATION";
                 /** Format: date-time */
@@ -1204,8 +1604,9 @@ export interface components {
             /** @enum {string} */
             severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
             /** @enum {string} */
-            decision: "ALLOW" | "ALLOW_WITH_MASKING" | "REQUIRE_CONFIRMATION" | "REVIEW" | "BLOCK";
+            decision: "ALLOW" | "REQUIRE_CONFIRMATION" | "REVIEW" | "BLOCK";
             reason_codes: string[];
+            categories?: ("PROMPT_INJECTION" | "INDIRECT_PROMPT_INJECTION" | "JAILBREAK" | "SYSTEM_PROMPT_EXFILTRATION" | "PII_LEAK" | "SENSITIVE_DATA_LEAK" | "SECRET_LEAK" | "POLICY_VIOLATION" | "UNSAFE_TOOL_CALL" | "EXCESSIVE_PRIVILEGE" | "UNTRUSTED_CONTENT")[];
         };
         Error: {
             error: {
@@ -1278,6 +1679,8 @@ export interface components {
             user_id: string;
             /** Format: uuid */
             request_id: string;
+            tool_name?: string | null;
+            action_id?: string | null;
             /** @enum {string} */
             kind: "REQUIRE_CONFIRMATION" | "REVIEW";
             reason_codes: string[];
@@ -1285,6 +1688,11 @@ export interface components {
             status: "PENDING";
             /** Format: date-time */
             expires_at: string;
+            risk_score?: number | null;
+            /** @enum {string|null} */
+            severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | null;
+            /** @enum {string|null} */
+            source_type?: "USER_INPUT" | "RETRIEVED_DOCUMENT" | "TOOL_RESULT" | "LLM_OUTPUT" | "EXTERNAL_CONTENT" | null;
         };
         Decision: {
             /** @enum {string} */
@@ -1304,6 +1712,7 @@ export interface components {
             /** @enum {string} */
             source_type: "USER_INPUT" | "RETRIEVED_DOCUMENT" | "TOOL_RESULT" | "LLM_OUTPUT" | "EXTERNAL_CONTENT";
             security: components["schemas"]["SecuritySummary"];
+            categories: ("PROMPT_INJECTION" | "INDIRECT_PROMPT_INJECTION" | "JAILBREAK" | "SYSTEM_PROMPT_EXFILTRATION" | "PII_LEAK" | "SENSITIVE_DATA_LEAK" | "SECRET_LEAK" | "POLICY_VIOLATION" | "UNSAFE_TOOL_CALL" | "EXCESSIVE_PRIVILEGE" | "UNTRUSTED_CONTENT")[];
         };
         AuditEvent: {
             /** Format: uuid */
@@ -1320,10 +1729,11 @@ export interface components {
             /** Format: uuid */
             target: string;
         };
+        /** @description По умолчанию учитывает события безопасности. Для общего числа сообщений используйте scope=requests. */
         Stats: {
             total: number;
+            allowed: number;
             blocked: number;
-            masked: number;
             review: number;
             confirmation: number;
         };
@@ -1369,12 +1779,90 @@ export interface components {
         };
         SecurityEventList: {
             items: components["schemas"]["SecurityEvent"][];
+            total: number;
         };
         AuditEventList: {
             items: components["schemas"]["AuditEvent"][];
         };
         PolicyList: {
             items: components["schemas"]["Policy"][];
+        };
+        ActivityStats: {
+            items: {
+                /** Format: date-time */
+                bucket: string;
+                total: number;
+                blocked: number;
+            }[];
+        };
+        DecisionsStats: {
+            items: {
+                /** @enum {string} */
+                decision: "ALLOW" | "REQUIRE_CONFIRMATION" | "REVIEW" | "BLOCK";
+                value: number;
+            }[];
+        };
+        SeverityStats: {
+            items: {
+                /** @enum {string} */
+                severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+                value: number;
+            }[];
+        };
+        CategoriesStats: {
+            items: {
+                /** @enum {string} */
+                category: "PROMPT_INJECTION" | "INDIRECT_PROMPT_INJECTION" | "JAILBREAK" | "SYSTEM_PROMPT_EXFILTRATION" | "PII_LEAK" | "SENSITIVE_DATA_LEAK" | "SECRET_LEAK" | "POLICY_VIOLATION" | "UNSAFE_TOOL_CALL" | "EXCESSIVE_PRIVILEGE" | "UNTRUSTED_CONTENT";
+                value: number;
+            }[];
+        };
+        UsageCounters: {
+            /** @description Сообщения, для которых вызывалась модель */
+            requests: number;
+            /** @description Обращения к модели */
+            calls: number;
+            prompt_tokens: number;
+            completion_tokens: number;
+            /** @description Итог по данным провайдера, может быть больше суммы входа и выхода */
+            total_tokens: number;
+        };
+        UsageReport: {
+            total: components["schemas"]["UsageCounters"];
+            items: ({
+                /** @description Дата YYYY-MM-DD в UTC, название модели или ID пользователя */
+                key: string;
+            } & components["schemas"]["UsageCounters"])[];
+        };
+        ApprovalDetails: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            /** Format: uuid */
+            request_id: string;
+            tool_name?: string | null;
+            action_id?: string | null;
+            /** @enum {string} */
+            kind: "REQUIRE_CONFIRMATION" | "REVIEW";
+            reason_codes: string[];
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "USED" | "EXPIRED";
+            /** Format: date-time */
+            expires_at: string;
+            risk_score?: number | null;
+            /** @enum {string|null} */
+            severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL" | null;
+            /** @enum {string|null} */
+            source_type?: "USER_INPUT" | "RETRIEVED_DOCUMENT" | "TOOL_RESULT" | "LLM_OUTPUT" | "EXTERNAL_CONTENT" | null;
+            /** Format: uuid */
+            client_message_id: string;
+            /** Format: uuid */
+            session_id: string;
+            can_resume: boolean;
+            preview?: {
+                to: string;
+                subject: string;
+            };
         };
     };
     responses: never;

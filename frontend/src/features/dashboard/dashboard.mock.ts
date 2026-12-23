@@ -7,7 +7,7 @@ export type DashboardStats = components['schemas']['Stats']
 export const mockStats: DashboardStats = {
   total: 12846,
   blocked: 384,
-  masked: 142,
+  allowed: 12379,
   review: 27,
   confirmation: 56,
 }
@@ -26,31 +26,25 @@ export const mockDecisions = [
   {
     name: 'Разрешено',
     decision: 'ALLOW',
-    value: 12237,
+    value: mockStats.allowed,
     color: '#2dd4bf',
-  },
-  {
-    name: 'Маскирование',
-    decision: 'ALLOW_WITH_MASKING',
-    value: 142,
-    color: '#60a5fa',
   },
   {
     name: 'Подтверждение',
     decision: 'REQUIRE_CONFIRMATION',
-    value: 56,
+    value: mockStats.confirmation,
     color: '#fbbf24',
   },
   {
     name: 'Рассмотрение',
     decision: 'REVIEW',
-    value: 27,
+    value: mockStats.review,
     color: '#fb923c',
   },
   {
     name: 'Блокировка',
     decision: 'BLOCK',
-    value: 384,
+    value: mockStats.blocked,
     color: '#f87171',
   },
 ]

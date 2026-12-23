@@ -2,7 +2,7 @@
 import {
   Activity,
   ShieldX,
-  ScanEye,
+  CheckCircle2,
   Eye,
   ClipboardCheck,
   Percent,
@@ -39,10 +39,10 @@ export function StatsCards({ stats }: StatsCardsProps) {
       color: '#f87171',
     },
     {
-      title: 'Маскирование',
-      value: numberFormatter.format(stats.masked),
-      description: 'Запросы с маскированием',
-      icon: ScanEye,
+      title: 'Разрешено',
+      value: numberFormatter.format(stats.allowed),
+      description: 'Решение ALLOW',
+      icon: CheckCircle2,
       color: '#60a5fa',
     },
     {

@@ -6,7 +6,6 @@ import type {
 
 export const decisionLabels: Record<SecurityDecision, string> = {
   ALLOW: 'Разрешено',
-  ALLOW_WITH_MASKING: 'Маскирование',
   REQUIRE_CONFIRMATION: 'Подтверждение',
   REVIEW: 'Рассмотрение',
   BLOCK: 'Блокировка',

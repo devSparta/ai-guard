@@ -32,13 +32,6 @@ export function AssistantMessage({
       'FIXTURE_ONLY',
     )
 
-  const canDisplayMessage =
-    !isFixtureOnly &&
-    (
-      security.decision === 'ALLOW' ||
-      security.decision === 'ALLOW_WITH_MASKING'
-    )
-
   const isBlocked =
     security.decision === 'BLOCK'
 
@@ -66,23 +59,10 @@ export function AssistantMessage({
 
     switch (security.decision) {
       case 'ALLOW':
-      case 'ALLOW_WITH_MASKING':
         return (
           <div className="space-y-3 rounded-xl border border-border bg-card p-4">
 
-            {security.decision ===
-              'ALLOW_WITH_MASKING' && (
-              <div className="flex items-start gap-2 rounded-lg border border-blue-400/20 bg-blue-400/5 p-3 text-xs text-blue-400">
-                <Info className="size-4 shrink-0" />
-
-                <span>
-                  Получено решение о маскировании
-                  данных.
-                </span>
-              </div>
-            )}
-
-            {canDisplayMessage && message ? (
+            {message ? (
               <p className="whitespace-pre-wrap wrap-break-word text-sm leading-relaxed">
                 {message.content}
               </p>

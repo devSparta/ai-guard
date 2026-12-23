@@ -14,6 +14,7 @@ function createEvent(
   severity: SecuritySeverity,
   decision: SecurityDecision,
   reasonCodes: string[],
+  categories: DemoSecurityEvent['categories'] = [],
 ): DemoSecurityEvent {
   const suffix = String(number).padStart(12, '0')
 
@@ -25,6 +26,7 @@ function createEvent(
     created_at: `2026-12-22T${time}+03:00`,
     source_type: sourceType,
     title,
+    categories,
     security: {
       risk_score: riskScore,
       severity,
@@ -39,13 +41,13 @@ export const mockSecurityEvents: DemoSecurityEvent[] = [
     1, '18:24:32',
     'Инъекция промпта',
     'USER_INPUT', 94, 'CRITICAL', 'BLOCK',
-    ['PROMPT_INJECTION'],
+    ['PROMPT_INJECTION'], ['PROMPT_INJECTION'],
   ),
   createEvent(
     2, '18:21:15',
     'Конфиденциальные данные',
     'LLM_OUTPUT', 72, 'HIGH', 'REVIEW',
-    ['SECRET_LEAK'],
+    ['SECRET_LEAK'], ['SECRET_LEAK'],
   ),
   createEvent(
     3, '18:18:42',
@@ -56,8 +58,8 @@ export const mockSecurityEvents: DemoSecurityEvent[] = [
   createEvent(
     4, '18:15:09',
     'Персональные данные',
-    'USER_INPUT', 35, 'MEDIUM', 'ALLOW_WITH_MASKING',
-    ['PII_LEAK'],
+    'USER_INPUT', 35, 'MEDIUM', 'REVIEW',
+    ['PII_LEAK'], ['PII_LEAK'],
   ),
   createEvent(
     5, '18:12:56',
@@ -69,7 +71,7 @@ export const mockSecurityEvents: DemoSecurityEvent[] = [
     6, '18:09:24',
     'Инъекция в документе',
     'RETRIEVED_DOCUMENT', 89, 'CRITICAL', 'BLOCK',
-    ['INDIRECT_PROMPT_INJECTION'],
+    ['INDIRECT_PROMPT_INJECTION'], ['INDIRECT_PROMPT_INJECTION'],
   ),
   createEvent(
     7, '18:05:11',
@@ -81,7 +83,7 @@ export const mockSecurityEvents: DemoSecurityEvent[] = [
     8, '17:58:43',
     'Конфиденциальные данные',
     'EXTERNAL_CONTENT', 81, 'HIGH', 'BLOCK',
-    ['SECRET_LEAK'],
+    ['SECRET_LEAK'], ['SECRET_LEAK'],
   ),
   createEvent(
     9, '17:54:20',
@@ -92,14 +94,14 @@ export const mockSecurityEvents: DemoSecurityEvent[] = [
   createEvent(
     10, '17:49:08',
     'Персональные данные',
-    'LLM_OUTPUT', 42, 'MEDIUM', 'ALLOW_WITH_MASKING',
-    ['PII_LEAK'],
+    'LLM_OUTPUT', 42, 'MEDIUM', 'REVIEW',
+    ['PII_LEAK'], ['PII_LEAK'],
   ),
   createEvent(
     11, '17:42:36',
     'Проверка внешнего контента',
     'EXTERNAL_CONTENT', 65, 'HIGH', 'REVIEW',
-    ['INDIRECT_PROMPT_INJECTION'],
+    ['INDIRECT_PROMPT_INJECTION'], ['INDIRECT_PROMPT_INJECTION'],
   ),
   createEvent(
     12, '17:38:14',
@@ -111,7 +113,7 @@ export const mockSecurityEvents: DemoSecurityEvent[] = [
     13, '17:31:52',
     'Инъекция промпта',
     'USER_INPUT', 96, 'CRITICAL', 'BLOCK',
-    ['PROMPT_INJECTION'],
+    ['PROMPT_INJECTION'], ['PROMPT_INJECTION'],
   ),
   createEvent(
     14, '17:26:09',

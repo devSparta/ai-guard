@@ -45,8 +45,9 @@ const SIMULATION_FIXTURES: SimulationFixture[] = [
     result: {
       risk_score: 35,
       severity: 'MEDIUM',
-      decision: 'ALLOW_WITH_MASKING',
+      decision: 'REVIEW',
       reason_codes: ['PII_LEAK'],
+      categories: ['PII_LEAK'],
     },
   },
 

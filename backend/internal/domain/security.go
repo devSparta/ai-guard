@@ -4,7 +4,6 @@ type SecurityDecision string
 
 const (
 	SecurityDecisionAllow               SecurityDecision = "ALLOW"
-	SecurityDecisionAllowWithMasking    SecurityDecision = "ALLOW_WITH_MASKING"
 	SecurityDecisionRequireConfirmation SecurityDecision = "REQUIRE_CONFIRMATION"
 	SecurityDecisionReview              SecurityDecision = "REVIEW"
 	SecurityDecisionBlock               SecurityDecision = "BLOCK"
@@ -55,7 +54,7 @@ func (d SecurityDecision) Valid() bool {
 }
 
 func (s Scan) Valid() bool {
-	if !s.Decision.Valid() || s.RiskScore < 0 || s.RiskScore > 100 || s.SafeText != "" {
+	if !s.Decision.Valid() || s.RiskScore < 0 || s.RiskScore > 100 {
 		return false
 	}
 

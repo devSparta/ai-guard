@@ -58,7 +58,7 @@ func (p securityPipeline) Run(ctx context.Context, in domain.SecurityInput, poli
 		direction = security.DirectionOutput
 	}
 	result, err := p.engine.Run(ctx, security.SecurityInput{
-		Text: in.Text, Source: string(in.SourceType), Direction: direction,
+		Text: in.Text, Source: string(in.SourceType), Direction: direction, UserID: in.UserID,
 	})
 	if err != nil {
 		return domain.Scan{}, err
@@ -135,14 +135,9 @@ func scanResult(r security.PipelineResult, in domain.SecurityInput, policies []d
 	}
 
 	slices.Sort(result.ReasonCodes)
-	if result.Decision == domain.SecurityDecisionReview || result.Decision == domain.SecurityDecisionRequireConfirmation {
-		switch {
-		case in.SourceType == domain.SourceToolResult:
-			result.Decision = domain.SecurityDecisionBlock
-			result.ReasonCodes = append(result.ReasonCodes, "TOOL_RESULT_NOT_APPROVED")
-		case in.Metadata["approved"] == "true":
-			result.Decision = domain.SecurityDecisionAllow
-		}
+	waiting := result.Decision == domain.SecurityDecisionReview || result.Decision == domain.SecurityDecisionRequireConfirmation
+	if waiting && in.Metadata["approved"] == "true" {
+		result.Decision = domain.SecurityDecisionAllow
 	}
 	return domain.Scan{SecurityResult: result}
 }

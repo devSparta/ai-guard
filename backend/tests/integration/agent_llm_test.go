@@ -112,7 +112,7 @@ func (m *recordingModel) called(name string) bool {
 }
 
 // securityScanner — Security Pipeline студента 3 в роли проверки TOOL_RESULT.
-// Перевод его решений в решения домена — набросок адаптера, который понадобится в app.go.
+// Упрощённая копия адаптера из internal/app/security.go: тест проверяет агента без chat и базы.
 type securityScanner struct{ p *pipeline.SecurityPipeline }
 
 var detectorCategory = map[string]domain.ThreatCategory{
@@ -123,8 +123,10 @@ var detectorCategory = map[string]domain.ThreatCategory{
 	"ToolRiskDetector":        domain.ThreatUnsafeToolCall,
 }
 
-func (s securityScanner) Scan(ctx context.Context, _ domain.AgentContext, src domain.SecuritySourceType, _, text string) (domain.Scan, error) {
-	r, err := s.p.Run(ctx, security.SecurityInput{Text: text, Source: string(src), Direction: security.DirectionInput})
+func (s securityScanner) Scan(ctx context.Context, ac domain.AgentContext, req agent.ScanRequest) (domain.Scan, error) {
+	r, err := s.p.Run(ctx, security.SecurityInput{
+		Text: req.Text, Source: string(req.Source), Direction: security.DirectionInput, UserID: ac.UserID,
+	})
 	if err != nil {
 		return domain.Scan{}, err
 	}
@@ -132,8 +134,8 @@ func (s securityScanner) Scan(ctx context.Context, _ domain.AgentContext, src do
 		RiskScore: r.Risk.Value, Severity: severity(r.Risk.Value), Decision: toolguard.FromSecurityDecision(r.Decision),
 		ReasonCodes: []string{},
 	}}
-	if out.Decision == domain.SecurityDecisionAllow && r.MaskedText != text {
-		out.Decision, out.SafeText = domain.SecurityDecisionAllowWithMasking, r.MaskedText
+	if req.Approved && out.Decision != domain.SecurityDecisionBlock {
+		out.Decision = domain.SecurityDecisionAllow
 	}
 	for _, d := range r.Results {
 		if d.Score == 0 {

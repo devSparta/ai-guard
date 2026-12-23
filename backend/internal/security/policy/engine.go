@@ -8,7 +8,7 @@ import (
 
 // ToolEvaluator определяет интерфейс проверки разрешений на вызов инструментов AI-агента.
 type ToolEvaluator interface {
-	EvaluateTool(ctx context.Context, userID int64, tool string, args map[string]any) (security.Decision, error)
+	EvaluateTool(ctx context.Context, userID string, tool string, args map[string]any) (security.Decision, error)
 }
 
 // Engine реализует проверку политик безопасности при вызове инструментов.
@@ -20,7 +20,7 @@ func NewEngine() *Engine {
 }
 
 // EvaluateTool проверяет, разрешен ли вызов указанного инструмента.
-func (e *Engine) EvaluateTool(ctx context.Context, userID int64, tool string, args map[string]any) (security.Decision, error) {
+func (e *Engine) EvaluateTool(ctx context.Context, userID string, tool string, args map[string]any) (security.Decision, error) {
 	if tool == "delete_database" || tool == "exec_shell" {
 		return security.DecisionBlock, nil
 	}

@@ -13,9 +13,15 @@ var ErrScan = errors.New("agent: security scan failed")
 
 // Scanner проверяет недоверенный текст (результат инструмента) перед передачей в модель.
 type Scanner interface {
-	// Scan возвращает решение Security Pipeline и, при маскировании, безопасный текст в SafeText.
-	// reference — откуда текст (например, "document:<id>"), попадает в метаданные события.
-	Scan(ctx context.Context, ac domain.AgentContext, source domain.SecuritySourceType, reference, text string) (domain.Scan, error)
+	Scan(ctx context.Context, ac domain.AgentContext, req ScanRequest) (domain.Scan, error)
+}
+
+// ScanRequest — текст на проверку.
+type ScanRequest struct {
+	Source    domain.SecuritySourceType
+	Reference string // откуда текст, например "document:<id>"
+	Text      string
+	Approved  bool // человек уже одобрил этот текст; BLOCK одобрение не отменяет
 }
 
 // PipelineScanner — Scanner поверх domain.Pipeline, того же интерфейса, через который
@@ -28,7 +34,7 @@ type PipelineScanner struct {
 	Timeout time.Duration
 }
 
-func (s PipelineScanner) Scan(ctx context.Context, ac domain.AgentContext, source domain.SecuritySourceType, reference, text string) (domain.Scan, error) {
+func (s PipelineScanner) Scan(ctx context.Context, ac domain.AgentContext, req ScanRequest) (domain.Scan, error) {
 	timeout := s.Timeout
 	if timeout <= 0 {
 		timeout = 5 * time.Second
@@ -44,39 +50,24 @@ func (s PipelineScanner) Scan(ctx context.Context, ac domain.AgentContext, sourc
 		}
 		policies = p
 	}
+	metadata := map[string]string{"reference": req.Reference, "run_id": ac.RunID}
+	if req.Approved {
+		metadata["approved"] = "true"
+	}
 	r, err := s.Pipeline.Run(ctx, domain.SecurityInput{
 		RequestID:  ac.RequestID,
 		TraceID:    ac.TraceID,
 		UserID:     ac.UserID,
 		SessionID:  ac.SessionID,
-		SourceType: source,
-		Text:       text,
-		Metadata:   map[string]string{"reference": reference, "run_id": ac.RunID},
+		SourceType: req.Source,
+		Text:       req.Text,
+		Metadata:   metadata,
 	}, policies)
 	if err != nil || ctx.Err() != nil {
 		return domain.Scan{}, errors.Join(ErrScan, err, ctx.Err())
 	}
-	if err := validScan(r); err != nil {
-		return domain.Scan{}, err
+	if !r.Valid() {
+		return domain.Scan{}, ErrScan
 	}
 	return r, nil
-}
-
-// validScan отклоняет противоречивый результат проверки (те же правила, что в Chat Service).
-func validScan(r domain.Scan) error {
-	if r.RiskScore < 0 || r.RiskScore > 100 {
-		return ErrScan
-	}
-	switch r.Severity {
-	case domain.SeverityLow, domain.SeverityMedium, domain.SeverityHigh, domain.SeverityCritical:
-	default:
-		return ErrScan
-	}
-	switch r.Decision {
-	case domain.SecurityDecisionAllow, domain.SecurityDecisionAllowWithMasking, domain.SecurityDecisionRequireConfirmation,
-		domain.SecurityDecisionReview, domain.SecurityDecisionBlock:
-	default:
-		return ErrScan
-	}
-	return nil
 }

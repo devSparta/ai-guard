@@ -10,7 +10,6 @@
 stateDiagram-v2
     [*] --> Sending
     Sending --> Allowed: ALLOW
-    Sending --> Masked: ALLOW_WITH_MASKING
     Sending --> Confirmation: REQUIRE_CONFIRMATION
     Sending --> Review: REVIEW
     Sending --> Blocked: BLOCK

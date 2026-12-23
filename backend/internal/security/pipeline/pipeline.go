@@ -145,7 +145,7 @@ func NewInputScanner(pipeline *SecurityPipeline) *InputScanner {
 }
 
 // Scan проверяет текст пользователя перед отправкой в LLM.
-func (s *InputScanner) Scan(ctx context.Context, text string, userID int64) (security.PipelineResult, error) {
+func (s *InputScanner) Scan(ctx context.Context, text string, userID string) (security.PipelineResult, error) {
 	return s.pipeline.Run(ctx, security.SecurityInput{
 		Text:      text,
 		Source:    "user_chat",

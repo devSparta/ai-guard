@@ -54,7 +54,9 @@ const (
 )
 
 type AgentResponse struct {
-	Status   AgentStatus
+	Status AgentStatus
+	// Source — что остановило запуск: LLM_OUTPUT (вызов инструмента) или TOOL_RESULT (его результат).
+	Source   SecuritySourceType
 	Content  string
 	Security *SecurityResult
 	Pending  *AgentPause

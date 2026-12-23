@@ -44,7 +44,7 @@ func TestSecurityPipeline_RefactoredBehavior(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			res, err := inputScanner.Scan(context.Background(), tc.text, 42)
+			res, err := inputScanner.Scan(context.Background(), tc.text, "7c9e6679-7425-40de-944b-e07fc1f90ae7")
 			if err != nil {
 				t.Fatalf("ошибка: %v", err)
 			}

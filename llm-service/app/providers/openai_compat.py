@@ -89,7 +89,7 @@ class OpenAICompatProvider(Provider):
         return GenerateResponse(
             content=msg.content or "",
             tool_calls=calls,
-            finish_reason=choice.finish_reason or "stop",
+            finish_reason=_finish_reason(choice.finish_reason, bool(calls)),
             model=completion.model or kwargs["model"],
             provider=self.name,
             usage=Usage(
@@ -114,6 +114,14 @@ def _to_openai_message(m: Message) -> dict:
     if m.role == "tool":
         out["tool_call_id"] = m.tool_call_id or ""
     return out
+
+
+def _finish_reason(raw: str | None, has_calls: bool) -> str:
+    """Backend принимает вызовы инструментов только с причиной tool_calls, а часть совместимых
+    API присылает вместе с ними stop. Обрезанный ответ (length) остаётся обрезанным."""
+    if has_calls and raw in (None, "stop", "function_call"):
+        return "tool_calls"
+    return raw or "stop"
 
 
 def _parse_args(raw: str | None) -> dict:

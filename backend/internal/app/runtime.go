@@ -29,6 +29,7 @@ func newRuntime(
 		return nil, err
 	}
 
+	model = meteredModel{model, db.Usage}
 	cfg := toolguard.DefaultConfig()
 	if fixture {
 		model = fixtureModel{model}
@@ -92,10 +93,9 @@ type toolScanner struct {
 func (s toolScanner) Scan(
 	ctx context.Context,
 	ac domain.AgentContext,
-	source domain.SecuritySourceType,
-	ref, text string,
+	req agent.ScanRequest,
 ) (domain.Scan, error) {
-	result, err := s.PipelineScanner.Scan(ctx, ac, source, ref, text)
+	result, err := s.PipelineScanner.Scan(ctx, ac, req)
 	if err != nil || !result.Valid() {
 		return domain.Scan{}, agent.ErrScan
 	}
@@ -104,7 +104,7 @@ func (s toolScanner) Scan(
 		User:      domain.User{ID: ac.UserID, Org: ac.OrganizationID, Roles: ac.Roles},
 		RequestID: ac.RequestID, TraceID: ac.TraceID,
 	}
-	if err = s.db.Event(ctx, actor, source, result.SecurityResult); err != nil {
+	if err = s.db.Event(ctx, actor, req.Source, result.SecurityResult); err != nil {
 		return domain.Scan{}, err
 	}
 	return result, nil

@@ -108,7 +108,7 @@ func TestAgentPauseAndResume(t *testing.T) {
 type legacyPipeline struct{}
 
 func (legacyPipeline) Run(context.Context, domain.SecurityInput, []domain.Policy) (domain.Scan, error) {
-	return domain.Scan{SecurityResult: domain.SecurityResult{Severity: domain.SeverityLow, Decision: domain.SecurityDecisionAllowWithMasking}}, nil
+	return domain.Scan{SecurityResult: domain.SecurityResult{Severity: domain.SeverityLow, Decision: "ALLOW_WITH_MASKING"}}, nil
 }
 
 func TestLegacyDecisionCannotReachAgent(t *testing.T) {

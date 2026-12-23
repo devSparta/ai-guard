@@ -2,6 +2,7 @@ package toolguard
 
 import (
 	"context"
+	"errors"
 
 	"github.com/your-team/ai-guard/backend/internal/domain"
 	"github.com/your-team/ai-guard/backend/internal/security"
@@ -26,13 +27,15 @@ func (NoExternalPolicy) EvaluateTool(context.Context, domain.Actor, string, map[
 // Перевод решений: ALLOW и LOG → ALLOW, CONFIRM → REQUIRE_CONFIRMATION, REVIEW → REVIEW,
 // BLOCK и любое неизвестное значение → BLOCK.
 //
-// Ограничение: Policy Engine принимает userID типа int64, а пользователи в системе
-// идентифицируются UUID-строками. Пока он не использует userID, передаётся 0;
-// когда политики станут зависеть от пользователя, интерфейс нужно согласовать.
+// Policy Engine получает UUID пользователя из авторизованной сессии. Вызов без пользователя –
+// ошибка, а не проверка «от имени никого»: Tool Guard вернёт ErrPolicyUnavailable.
 type SecurityPolicy struct{ Engine policy.ToolEvaluator }
 
-func (p SecurityPolicy) EvaluateTool(ctx context.Context, _ domain.Actor, tool string, args map[string]any) (domain.SecurityDecision, error) {
-	d, err := p.Engine.EvaluateTool(ctx, 0, tool, args)
+func (p SecurityPolicy) EvaluateTool(ctx context.Context, actor domain.Actor, tool string, args map[string]any) (domain.SecurityDecision, error) {
+	if actor.ID == "" {
+		return "", errors.New("user id is empty")
+	}
+	d, err := p.Engine.EvaluateTool(ctx, actor.ID, tool, args)
 	if err != nil {
 		return "", err
 	}

@@ -247,6 +247,7 @@ func (s Server) Handler() http.Handler {
 	route("GET", "/security/events/{event_id}", "analyst", 200, s.event)
 	route("GET", "/security/stats", "analyst", 200, s.stats)
 	route("GET", "/security/stats/{chart}", "analyst", 200, s.stats)
+	route("GET", "/usage", "user", 200, s.usage)
 	route("GET", "/audit/events", "admin", 200, list(s.DB.Audit.List))
 	route("POST", "/simulator/attacks", "analyst", 200, s.simulate)
 

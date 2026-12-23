@@ -172,8 +172,7 @@ func (g *Guard) Check(ctx context.Context, req Request) (Verdict, error) {
 	switch decision {
 	case domain.SecurityDecisionBlock:
 		return v.block(domain.ThreatPolicyViolation, domain.SeverityHigh, append([]string{ReasonDenied}, reasons...)...), nil
-	case domain.SecurityDecisionAllow, domain.SecurityDecisionAllowWithMasking:
-		decision = domain.SecurityDecisionAllow
+	case domain.SecurityDecisionAllow:
 		if len(reasons) == 0 {
 			reasons = []string{ReasonAllowed}
 		}
@@ -215,7 +214,6 @@ func (g *Guard) VerifyApproval(ctx context.Context, req Request, approved domain
 
 var strictness = map[domain.SecurityDecision]int{
 	domain.SecurityDecisionAllow:               0,
-	domain.SecurityDecisionAllowWithMasking:    0,
 	domain.SecurityDecisionRequireConfirmation: 1,
 	domain.SecurityDecisionReview:              2,
 	domain.SecurityDecisionBlock:               3,

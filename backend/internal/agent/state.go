@@ -37,6 +37,14 @@ type runState struct {
 	Calls       int              `json:"calls"`
 	SideEffects int              `json:"side_effects"`
 	Taint       *toolguard.Taint `json:"taint,omitempty"`
+	// Held – результат вызова Pending, который ждёт одобрения; nil – одобрения ждёт сам вызов.
+	Held *heldResult `json:"held,omitempty"`
+}
+
+// heldResult – результат уже выполненного инструмента.
+type heldResult struct {
+	Source  string `json:"source"`
+	Content string `json:"content"`
 }
 
 // stateCodec шифрует состояние AES-256-GCM. Шифр одновременно скрывает содержимое

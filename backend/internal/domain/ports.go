@@ -30,7 +30,6 @@ type Policy struct {
 
 type Scan struct {
 	SecurityResult
-	SafeText string `json:"-"`
 }
 
 type Pipeline interface {

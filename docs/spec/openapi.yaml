@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AI Guard API
-  version: 2.1.0
+  version: 2.2.0
 servers:
 - url: /api/v1
 paths:
@@ -648,6 +648,60 @@ paths:
           - events
           - requests
           default: events
+        in: query
+      - name: from
+        schema:
+          type: string
+          format: date-time
+        in: query
+      - name: to
+        schema:
+          type: string
+          format: date-time
+        in: query
+  /usage:
+    get:
+      tags:
+      - usage
+      summary: Расход токенов модели
+      description: По умолчанию свой расход. scope=organization доступен SECURITY_ANALYST и ADMIN. Время в RFC3339, начало
+        включительно, конец исключительно.
+      responses:
+        '200':
+          description: Расход токенов модели
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageReport'
+        default:
+          description: Ошибка API
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: scope
+        schema:
+          type: string
+          enum:
+          - own
+          - organization
+          default: own
+        in: query
+      - name: group_by
+        schema:
+          type: string
+          enum:
+          - day
+          - model
+          - user
+          default: day
+        in: query
+      - name: request_id
+        description: Расход на одно сообщение. Значение – message.id из ответа чата или id из истории.
+        schema:
+          type: string
+          format: uuid
         in: query
       - name: from
         schema:
@@ -1768,6 +1822,53 @@ components:
               value:
                 type: integer
                 minimum: 0
+    UsageCounters:
+      type: object
+      required:
+      - requests
+      - calls
+      - prompt_tokens
+      - completion_tokens
+      - total_tokens
+      properties:
+        requests:
+          type: integer
+          minimum: 0
+          description: Сообщения, для которых вызывалась модель
+        calls:
+          type: integer
+          minimum: 0
+          description: Обращения к модели
+        prompt_tokens:
+          type: integer
+          minimum: 0
+        completion_tokens:
+          type: integer
+          minimum: 0
+        total_tokens:
+          type: integer
+          minimum: 0
+          description: Итог по данным провайдера, может быть больше суммы входа и выхода
+    UsageReport:
+      type: object
+      required:
+      - total
+      - items
+      properties:
+        total:
+          $ref: '#/components/schemas/UsageCounters'
+        items:
+          type: array
+          items:
+            allOf:
+            - type: object
+              required:
+              - key
+              properties:
+                key:
+                  type: string
+                  description: Дата YYYY-MM-DD в UTC, название модели или ID пользователя
+            - $ref: '#/components/schemas/UsageCounters'
     ApprovalDetails:
       type: object
       required:

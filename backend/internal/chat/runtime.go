@@ -121,6 +121,15 @@ func (t *turn) handleResponse(ctx context.Context, req domain.AgentRequest, r do
 		return ErrScan
 	}
 
+	source := domain.SourceLLMOutput
+	switch r.Source {
+	case "", domain.SourceLLMOutput:
+	case domain.SourceToolResult:
+		source = domain.SourceToolResult
+	default:
+		return ErrScan
+	}
+
 	sec := *r.Security
 	sec.Summarize()
 	if sec.ReasonCodes == nil {
@@ -143,10 +152,10 @@ func (t *turn) handleResponse(ctx context.Context, req domain.AgentRequest, r do
 			return ErrScan
 		}
 
-		t.job.Source = domain.SourceLLMOutput
+		t.job.Source = source
 		t.reply.Pending = &domain.Pending{ToolName: action.ToolName, ActionID: action.ActionID}
-		t.pending = t.service.digest(t.job.ID, kind, action.ActionID, action.ToolName, action.Arguments)
-		if action.ToolName == "send_demo_email" && kind == domain.SecurityDecisionRequireConfirmation {
+		t.pending = t.service.digest(t.job.ID, kind, source, action.ActionID, action.ToolName, action.Arguments)
+		if source == domain.SourceLLMOutput && action.ToolName == "send_demo_email" && kind == domain.SecurityDecisionRequireConfirmation {
 			var preview approvals.EmailPreview
 			if err := json.Unmarshal(action.Arguments, &preview); err != nil {
 				return ErrScan
@@ -165,7 +174,10 @@ func (t *turn) handleResponse(ctx context.Context, req domain.AgentRequest, r do
 			return err
 		}
 	}
-	return t.service.DB.Event(ctx, t.actor, domain.SourceLLMOutput, sec)
+	if source == domain.SourceToolResult {
+		return nil // событие уже записано при проверке результата инструмента
+	}
+	return t.service.DB.Event(ctx, t.actor, source, sec)
 }
 
 func (t *turn) complete(ctx context.Context, req domain.AgentRequest, answer string) error {

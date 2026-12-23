@@ -26,6 +26,9 @@ var (
 	ErrEmptyAnswer = errors.New("agent: empty model answer")
 )
 
+// ReasonResultHeld – инструмент выполнен, но его результат модель получит только после одобрения.
+const ReasonResultHeld = "TOOL_RESULT_HELD"
+
 var _ domain.AgentRuntime = (*Runtime)(nil)
 
 // Config — настройки агента.
@@ -104,11 +107,15 @@ func (r *Runtime) Run(ctx context.Context, req domain.AgentRequest) (domain.Agen
 //
 // Предусловия: Chat Service проверил срок и принадлежность одобрения; req.Pending — ровно то,
 // что вернул агент; req.Roles — актуальные роли инициатора.
-// Tool Guard заново проверяет права и совпадение аргументов с одобренными.
+// Одобрен вызов – Tool Guard заново проверяет права и совпадение аргументов, затем инструмент
+// выполняется. Одобрен результат – инструмент не выполняется, проверяется сохранённый текст.
 func (r *Runtime) Resume(ctx context.Context, req domain.AgentResumeRequest) (domain.AgentResponse, error) {
 	st, err := r.codec.open(req.AgentContext, req.Pending.ActionID, req.Pending.State)
 	if err != nil {
 		return domain.AgentResponse{}, err
+	}
+	if st.Held != nil {
+		return r.resumeResult(ctx, req, st)
 	}
 	call := st.Pending
 	verdict, err := r.guard.VerifyApproval(ctx, r.guardRequest(req.AgentContext, st, call), req.Pending, req.ApprovalID)
@@ -116,19 +123,49 @@ func (r *Runtime) Resume(ctx context.Context, req domain.AgentResumeRequest) (do
 		return domain.AgentResponse{}, err
 	}
 	if !verdict.Allowed() {
-		return blocked(verdict.Security), nil
+		return blocked(domain.SourceLLMOutput, verdict.Security), nil
 	}
-	if stop, resp, err := r.execute(ctx, req.AgentContext, &st, call, verdict); err != nil || stop {
+	if stop, resp, err := r.execute(ctx, req.AgentContext, &st, call, verdict, st.Remaining); err != nil || stop {
 		return resp, err
 	}
-	if stop, resp, err := r.handleCalls(ctx, req.AgentContext, &st, st.Remaining); err != nil || stop {
+	return r.proceed(ctx, req.AgentContext, st)
+}
+
+// resumeResult продолжает запуск после одобрения результата инструмента.
+// Инструмент уже выполнен до паузы и повторно НЕ вызывается: берётся сохранённый результат.
+func (r *Runtime) resumeResult(ctx context.Context, req domain.AgentResumeRequest, st runState) (domain.AgentResponse, error) {
+	if strings.TrimSpace(req.ApprovalID) == "" || req.Pending.ToolName != st.Pending.Name {
+		return domain.AgentResponse{}, ErrInvalidState
+	}
+	tool, ok := r.registry.Get(st.Pending.Name)
+	if !ok || !tool.Definition().AllowedFor(req.Roles) {
+		return domain.AgentResponse{}, ErrInvalidState
+	}
+	held := *st.Held
+	st.Held = nil
+	// Одобрение снимает REVIEW, но не BLOCK: за время ожидания политика могла стать строже.
+	scan, err := r.scan(ctx, req.AgentContext, held, true)
+	if err != nil {
+		return domain.AgentResponse{}, err
+	}
+	if scan.Decision != domain.SecurityDecisionAllow {
+		return blocked(domain.SourceToolResult, scan.SecurityResult), nil
+	}
+	st.admit(st.Pending, held, scan)
+	return r.proceed(ctx, req.AgentContext, st)
+}
+
+// proceed выполняет вызовы, отложенные на время паузы, и возвращается к модели.
+func (r *Runtime) proceed(ctx context.Context, ac domain.AgentContext, st runState) (domain.AgentResponse, error) {
+	if stop, resp, err := r.handleCalls(ctx, ac, &st, st.Remaining); err != nil || stop {
 		return resp, err
 	}
-	return r.loop(ctx, req.AgentContext, st)
+	return r.loop(ctx, ac, st)
 }
 
 // loop обращается к модели, пока она не даст ответ, не будет остановлена или не кончатся шаги.
 func (r *Runtime) loop(ctx context.Context, ac domain.AgentContext, st runState) (domain.AgentResponse, error) {
+	ctx = withRun(ctx, ac)
 	specs := r.registry.Specs(ac.Roles)
 	for st.Steps < r.cfg.MaxSteps {
 		st.Steps++
@@ -163,33 +200,43 @@ func (r *Runtime) handleCalls(ctx context.Context, ac domain.AgentContext, st *r
 		}
 		switch verdict.Decision {
 		case domain.SecurityDecisionAllow:
-			if stop, out, err := r.execute(ctx, ac, st, call, verdict); err != nil || stop {
+			if stop, out, err := r.execute(ctx, ac, st, call, verdict, calls[i+1:]); err != nil || stop {
 				return true, out, err
 			}
 		case domain.SecurityDecisionRequireConfirmation, domain.SecurityDecisionReview:
-			st.Pending, st.Remaining = call, append([]llm.ToolCall(nil), calls[i+1:]...)
-			sealed, err := r.codec.seal(ac, verdict.ActionID, *st)
-			if err != nil {
-				return true, domain.AgentResponse{}, err
-			}
-			status := domain.AgentAwaitingConfirmation
-			if verdict.Decision == domain.SecurityDecisionReview {
-				status = domain.AgentAwaitingReview
-			}
-			sec := verdict.Security
-			return true, domain.AgentResponse{Status: status, Security: &sec, Pending: &domain.AgentPause{
-				ActionID: verdict.ActionID, ToolName: verdict.Tool, Arguments: verdict.Arguments, State: sealed,
-			}}, nil
+			out, err := r.pause(ac, st, call, calls[i+1:], verdict, domain.SourceLLMOutput, verdict.Security)
+			return true, out, err
 		default:
-			return true, blocked(verdict.Security), nil
+			return true, blocked(domain.SourceLLMOutput, verdict.Security), nil
 		}
 	}
 	st.Remaining = nil
 	return false, domain.AgentResponse{}, nil
 }
 
+// pause сохраняет состояние и возвращает ответ «ждём решения человека».
+// source: LLM_OUTPUT – ждёт вызов инструмента (ещё не выполнен), TOOL_RESULT – ждёт результат уже выполненного.
+func (r *Runtime) pause(ac domain.AgentContext, st *runState, call llm.ToolCall, remaining []llm.ToolCall,
+	verdict toolguard.Verdict, source domain.SecuritySourceType, sec domain.SecurityResult) (domain.AgentResponse, error) {
+	st.Pending, st.Remaining = call, append([]llm.ToolCall(nil), remaining...)
+	sealed, err := r.codec.seal(ac, verdict.ActionID, *st)
+	if err != nil {
+		return domain.AgentResponse{}, err
+	}
+	status := domain.AgentAwaitingConfirmation
+	if sec.Decision == domain.SecurityDecisionReview {
+		status = domain.AgentAwaitingReview
+	}
+	return domain.AgentResponse{Status: status, Source: source, Security: &sec, Pending: &domain.AgentPause{
+		ActionID: verdict.ActionID, ToolName: verdict.Tool, Arguments: verdict.Arguments, State: sealed,
+	}}, nil
+}
+
 // execute выполняет разрешённый вызов и передаёт результат в модель только после проверки.
-func (r *Runtime) execute(ctx context.Context, ac domain.AgentContext, st *runState, call llm.ToolCall, verdict toolguard.Verdict) (bool, domain.AgentResponse, error) {
+// Если результат требует решения человека, запуск приостанавливается, а результат остаётся
+// в зашифрованном состоянии: после одобрения инструмент не выполняется второй раз.
+func (r *Runtime) execute(ctx context.Context, ac domain.AgentContext, st *runState, call llm.ToolCall,
+	verdict toolguard.Verdict, remaining []llm.ToolCall) (bool, domain.AgentResponse, error) {
 	tool, ok := r.registry.Get(call.Name)
 	if !ok { // Tool Guard уже проверил; защита на случай рассинхронизации реестров
 		return true, domain.AgentResponse{}, fmt.Errorf("agent: tool %q disappeared", call.Name)
@@ -203,42 +250,60 @@ func (r *Runtime) execute(ctx context.Context, ac domain.AgentContext, st *runSt
 		st.SideEffects++
 	}
 
-	var content string
 	switch {
 	case errors.Is(err, tools.ErrNotFound):
-		content = "Ошибка инструмента: объект не найден."
+		st.reply(call, "Ошибка инструмента: объект не найден.")
+		return false, domain.AgentResponse{}, nil
 	case errors.Is(err, tools.ErrInvalidArguments):
-		content = "Ошибка инструмента: некорректные аргументы."
+		st.reply(call, "Ошибка инструмента: некорректные аргументы.")
+		return false, domain.AgentResponse{}, nil
 	case err != nil:
 		return true, domain.AgentResponse{}, fmt.Errorf("agent: tool %s: %w", call.Name, err)
-	default:
-		scan, err := r.scanner.Scan(ctx, ac, domain.SourceToolResult, res.Source, res.Content)
-		if err != nil {
-			return true, domain.AgentResponse{}, err
-		}
-		if err := validScan(scan); err != nil {
-			return true, domain.AgentResponse{}, err
-		}
-		switch scan.Decision {
-		case domain.SecurityDecisionBlock:
-			return true, blocked(scan.SecurityResult), nil
-		case domain.SecurityDecisionAllowWithMasking:
-			content = scan.SafeText
-			if strings.TrimSpace(content) == "" {
-				content = "[содержимое скрыто политикой безопасности]"
-			}
-		case domain.SecurityDecisionReview, domain.SecurityDecisionRequireConfirmation:
-			content = "[содержимое скрыто: Security Pipeline передал его на проверку специалисту]"
-			st.Taint = taintFrom(res.Source, scan, true)
-		default:
-			content = res.Content
-		}
-		if t := taintFrom(res.Source, scan, false); t != nil && st.Taint == nil {
-			st.Taint = t
-		}
 	}
+
+	held := heldResult{Source: res.Source, Content: res.Content}
+	scan, err := r.scan(ctx, ac, held, false)
+	if err != nil {
+		return true, domain.AgentResponse{}, err
+	}
+	switch scan.Decision {
+	case domain.SecurityDecisionAllow:
+		st.admit(call, held, scan)
+		return false, domain.AgentResponse{}, nil
+	case domain.SecurityDecisionReview, domain.SecurityDecisionRequireConfirmation:
+		st.Held = &held
+		sec := scan.SecurityResult
+		sec.ReasonCodes = append(append([]string{}, sec.ReasonCodes...), ReasonResultHeld)
+		out, err := r.pause(ac, st, call, remaining, verdict, domain.SourceToolResult, sec)
+		return true, out, err
+	default:
+		return true, blocked(domain.SourceToolResult, scan.SecurityResult), nil
+	}
+}
+
+func (r *Runtime) scan(ctx context.Context, ac domain.AgentContext, res heldResult, approved bool) (domain.Scan, error) {
+	scan, err := r.scanner.Scan(ctx, ac, ScanRequest{
+		Source: domain.SourceToolResult, Reference: res.Source, Text: res.Content, Approved: approved,
+	})
+	if err != nil {
+		return domain.Scan{}, err
+	}
+	if !scan.Valid() {
+		return domain.Scan{}, ErrScan
+	}
+	return scan, nil
+}
+
+// admit передаёт проверенный результат инструмента модели.
+func (st *runState) admit(call llm.ToolCall, res heldResult, scan domain.Scan) {
+	if t := taintFrom(res.Source, scan); t != nil && st.Taint == nil {
+		st.Taint = t
+	}
+	st.reply(call, res.Content)
+}
+
+func (st *runState) reply(call llm.ToolCall, content string) {
 	st.Messages = append(st.Messages, llm.Message{Role: llm.RoleTool, ToolCallID: call.ID, Content: content})
-	return false, domain.AgentResponse{}, nil
 }
 
 func (r *Runtime) guardRequest(ac domain.AgentContext, st runState, call llm.ToolCall) toolguard.Request {
@@ -258,7 +323,7 @@ var injectionCategories = map[domain.ThreatCategory]bool{
 	domain.ThreatUntrustedContent:         true,
 }
 
-func taintFrom(source string, scan domain.Scan, always bool) *toolguard.Taint {
+func taintFrom(source string, scan domain.Scan) *toolguard.Taint {
 	for _, d := range scan.Detections {
 		if d.Detected && injectionCategories[d.Category] {
 			category := d.Category
@@ -268,15 +333,12 @@ func taintFrom(source string, scan domain.Scan, always bool) *toolguard.Taint {
 			return &toolguard.Taint{Source: source, Category: category}
 		}
 	}
-	if always {
-		return &toolguard.Taint{Source: source, Category: domain.ThreatUntrustedContent}
-	}
 	return nil
 }
 
-func blocked(sec domain.SecurityResult) domain.AgentResponse {
+func blocked(source domain.SecuritySourceType, sec domain.SecurityResult) domain.AgentResponse {
 	sec.Decision = domain.SecurityDecisionBlock
-	return domain.AgentResponse{Status: domain.AgentBlocked, Security: &sec}
+	return domain.AgentResponse{Status: domain.AgentBlocked, Source: source, Security: &sec}
 }
 
 func actorOf(ac domain.AgentContext) domain.Actor {

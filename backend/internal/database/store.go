@@ -16,6 +16,7 @@ import (
 	"github.com/your-team/ai-guard/backend/internal/documents"
 	"github.com/your-team/ai-guard/backend/internal/domain"
 	"github.com/your-team/ai-guard/backend/internal/events"
+	"github.com/your-team/ai-guard/backend/internal/usage"
 	"github.com/your-team/ai-guard/backend/internal/users"
 )
 
@@ -26,6 +27,7 @@ type Store struct {
 	Events    events.Store
 	Approvals approvals.Store
 	Audit     audit.Store
+	Usage     usage.Store
 }
 
 func New(pool *pgxpool.Pool) Store {
@@ -36,6 +38,7 @@ func New(pool *pgxpool.Pool) Store {
 		Events:    events.Store{Pool: pool},
 		Approvals: approvals.Store{Pool: pool},
 		Audit:     audit.Store{Pool: pool},
+		Usage:     usage.Store{Pool: pool},
 	}
 }
 

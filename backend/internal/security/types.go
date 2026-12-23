@@ -26,7 +26,7 @@ type SecurityInput struct {
 	Text      string
 	Source    string
 	Direction Direction
-	UserID    int64
+	UserID    string // UUID пользователя, как в остальном backend
 }
 
 type Finding struct {

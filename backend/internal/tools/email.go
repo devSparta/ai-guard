@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/mail"
 	"strings"
 	"sync"
@@ -162,8 +161,9 @@ func (t SendDemoEmail) Execute(ctx context.Context, in ToolInput) (ToolResult, e
 		status = "Письмо уже было отправлено ранее, повторно не отправлялось"
 	}
 	return ToolResult{
-		Content: fmt.Sprintf("%s (демо-режим, письмо никуда не доставлено): получатель %s, тема «%s».",
-			status, rec.Message.To, rec.Message.Subject),
-		Source: "email:" + rec.ActionID,
+		// Адрес и тему не повторяем: модель знает их из своего вызова, а DLP счёл бы адрес
+		// персональными данными и отправил бы на рассмотрение уже отправленное письмо.
+		Content: status + " (демо-режим, письмо никуда не доставлено).",
+		Source:  "email:" + rec.ActionID,
 	}, nil
 }

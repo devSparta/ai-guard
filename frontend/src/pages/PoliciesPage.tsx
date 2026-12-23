@@ -47,6 +47,9 @@ export function PoliciesPage() {
 
   const [notice, setNotice] = useState('')
 
+  // Сбрасываем черновик при потере прав, сохраняя список политик.
+  if (!canManagePolicies && dialog) setDialog(null)
+
   const filteredPolicies = filterPolicies(
     policies,
     filters,

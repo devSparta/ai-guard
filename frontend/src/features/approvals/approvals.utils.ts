@@ -1,8 +1,9 @@
+import { canReview } from '../auth/access.ts'
 import type { UserRole } from '@/features/auth/demo-profile.context'
 
 import {
   APPROVAL_KIND_LABELS,
-} from './approvals.constants'
+} from './approvals.constants.ts'
 
 import type {
   Approval,
@@ -68,6 +69,8 @@ export function canViewApproval(
   role: UserRole,
   currentUserId: string,
 ): boolean {
+  if (!currentUserId || !approval.user_id) return false
+
   const isOwner =
     approval.user_id === currentUserId
 
@@ -76,7 +79,7 @@ export function canViewApproval(
   }
 
   return (
-    role === 'SECURITY_ANALYST' &&
+    canReview(role) &&
     approval.kind === 'REVIEW'
   )
 }
@@ -94,6 +97,8 @@ export function canDecideApproval(
     return false
   }
 
+  if (!currentUserId || !approval.user_id) return false
+
   const isOwner =
     approval.user_id === currentUserId
 
@@ -103,7 +108,7 @@ export function canDecideApproval(
 
     case 'REVIEW':
       return (
-        role === 'SECURITY_ANALYST' &&
+        canReview(role) &&
         !isOwner
       )
 

@@ -34,7 +34,7 @@ export function ApprovalStatsCards({
     {
       title: 'Рассмотрение',
       value: stats.review,
-      description: 'Требуют решения аналитика',
+      description: 'Решает аналитик или администратор',
       icon: Eye,
       color: '#fb923c',
     },

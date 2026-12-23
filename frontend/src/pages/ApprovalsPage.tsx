@@ -90,6 +90,8 @@ export function ApprovalsPage() {
 
   const now = useApprovalClock()
 
+  if (dialog && dialog.actorId !== currentUserId) setDialog(null)
+
   const visibleApprovals = approvals.filter(
     (approval) =>
       canViewApproval(

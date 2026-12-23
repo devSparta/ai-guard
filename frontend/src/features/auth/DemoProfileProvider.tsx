@@ -1,3 +1,4 @@
+import { accessFor } from './access'
 import { useAuth } from './useAuth'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -54,17 +55,12 @@ export function DemoProfileProvider({
     }
   }, [demoRole])
 
-  const role = !user ? demoRole : user.roles.includes('ADMIN') ? 'ADMIN'
-    : user.roles.includes('SECURITY_ANALYST') ? 'SECURITY_ANALYST' : 'USER'
+  const { role, canManagePolicies, canViewSecurity } =
+    accessFor(user?.roles ?? [demoRole])
+
   function setRole(next: UserRole) {
     if (!user) setDemoRole(next)
   }
-
-  const canViewSecurity =
-    role === 'SECURITY_ANALYST' ||
-    role === 'ADMIN'
-
-  const canManagePolicies = role === 'ADMIN'
 
   return (
     <DemoProfileContext.Provider

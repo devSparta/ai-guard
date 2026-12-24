@@ -1,39 +1,23 @@
-
-import { Construction } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
 interface PlaceholderPageProps {
   title: string
   description: string
 }
 
-export function PlaceholderPage({
-  title,
-  description,
-}: PlaceholderPageProps) {
+export function PlaceholderPage({ title, description }: PlaceholderPageProps) {
   return (
     <div className="mx-auto max-w-7xl p-6 md:p-8">
-      <h1 className="text-3xl font-semibold tracking-tight">
-        {title}
-      </h1>
-
-      <p className="mt-2 text-sm text-muted-foreground">
-        {description}
-      </p>
-
-      <div className="mt-8 flex min-h-80 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/40 p-6 text-center">
-        <div className="mb-4 flex size-14 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Construction size={28} />
-        </div>
-
-        <h2 className="text-lg font-medium">
-          Раздел в разработке
-        </h2>
-
-        <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-          Функциональность этого раздела будет добавлена
-          на следующих этапах разработки AI Guard.
-        </p>
-      </div>
+      <p className="mb-2 text-sm font-medium text-primary">404</p>
+      <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+      <p className="mt-2 text-sm text-muted-foreground">{description}</p>
+      <Link
+        to="/chat"
+        replace
+        className="mt-6 inline-flex rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground hover:opacity-90"
+      >
+        Перейти в AI-чат
+      </Link>
     </div>
   )
 }

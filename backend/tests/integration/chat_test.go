@@ -102,6 +102,8 @@ func TestChatRuntime(t *testing.T) {
 	var session struct{ ID string }
 	call("/chat/sessions", user, body{}, 201, &session)
 	path := "/chat/sessions/" + session.ID + "/messages"
+	apiClient{t, server.URL, admin}.expectError("GET", path, nil, 404, "NOT_FOUND")
+
 	send := func(input domain.MessageInput, decision domain.SecurityDecision) domain.Reply {
 		t.Helper()
 		var reply domain.Reply
@@ -208,7 +210,8 @@ func TestChatRuntime(t *testing.T) {
 	if _, err = conn.Exec(ctx, `UPDATE approvals SET expires=now()-interval '1 minute' WHERE id=$1`, review.ID); err != nil {
 		t.Fatal(err)
 	}
-	call("/approvals/"+review.ID+"/decision", admin, body{"decision": "APPROVED"}, 409, nil)
+	apiClient{t, server.URL, admin}.expectError("POST", "/approvals/"+review.ID+"/decision",
+		body{"decision": "APPROVED"}, 409, "APPROVAL_EXPIRED")
 	call(path, user, expired, 409, nil)
 	call("/approvals/"+review.ID+"/resume", user, body{}, 409, nil)
 	var state body

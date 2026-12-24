@@ -169,10 +169,24 @@ func (s Server) policies(r *http.Request, a domain.Actor) (any, error) {
 	return obj{"items": items}, err
 }
 
+type policyInput struct {
+	Category domain.ThreatCategory   `json:"category"`
+	Decision domain.SecurityDecision `json:"decision"`
+	Enabled  *bool                   `json:"enabled"`
+	Version  int                     `json:"version"`
+}
+
 func (s Server) savePolicy(r *http.Request, a domain.Actor) (any, error) {
-	var p domain.Policy
-	if !decode(r, &p) || p.ID != "" {
+	var in policyInput
+	if !decode(r, &in) || in.Enabled == nil {
 		return nil, invalid
+	}
+
+	p := domain.Policy{
+		Category: in.Category,
+		Decision: in.Decision,
+		Enabled:  *in.Enabled,
+		Version:  in.Version,
 	}
 
 	switch p.Category {

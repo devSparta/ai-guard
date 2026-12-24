@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react'
+import { useChat } from '../useChat'
+import { allowed, details, failure } from '../../approvals/approvals.api'
 import { useAuth } from '@/features/auth/useAuth'
 import {
   ClipboardCheck,
@@ -13,6 +16,8 @@ import type {
 } from '../chat.types'
 
 interface ChatPendingApprovalProps {
+  sessionId: string
+  messageId: string
   approval: PendingApproval
 }
 
@@ -33,9 +38,45 @@ function formatExpiration(value: string): string {
 }
 
 export function ChatPendingApproval({
-  approval,
+  approval, sessionId, messageId,
 }: ChatPendingApprovalProps) {
-  const { isDemo } = useAuth()
+  const { isDemo, api, user } = useAuth()
+  const { resumeApproval } = useChat()
+  const [status, setStatus] = useState('')
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    if (!api || !user) return
+    const c = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    async function inspect() {
+      if (!api || !user || c.signal.aborted) return
+      try {
+        const a = await details(api, approval.id, c.signal)
+        if (c.signal.aborted) return
+        if (a.user_id !== user.id || a.session_id !== sessionId || a.client_message_id !== messageId ||
+          a.kind !== approval.kind) throw new Error('Несовпадение заявки')
+        if (allowed(a,user.id)) {
+          setStatus('Обработка возобновляется…')
+          await resumeApproval(a)
+        } else if (a.status === 'PENDING' && Date.parse(a.expires_at) > Date.now()) {
+          setStatus('')
+          timer = setTimeout(inspect, 10000)
+        } else {
+          setStatus(a.status === 'USED' ? 'Запрос уже возобновлён. Обновите историю чата.'
+            : a.status === 'APPROVED' ? 'Одобрено. Сервер пока не разрешил продолжение.'
+            : a.status === 'REJECTED' ? 'Заявка отклонена.' : 'Срок согласования истёк.')
+        }
+      } catch (e) {
+        if (!c.signal.aborted) setStatus(failure(e))
+      }
+    }
+    void inspect()
+    return () => { c.abort(); clearTimeout(timer) }
+  }, [api,user,approval.id,approval.kind,sessionId,messageId,resumeApproval,attempt])
+  if (status) return <div role="status" className="rounded-lg border p-4 text-sm">
+    {status} {status !== 'Обработка возобновляется…' &&
+      <button className="text-primary underline" onClick={() => retry(n => n+1)}>Проверить статус</button>}
+  </div>
   const isConfirmation =
     approval.kind === 'REQUIRE_CONFIRMATION'
 
@@ -109,17 +150,17 @@ export function ChatPendingApproval({
 
       </div>
 
-      {isDemo && <Link
+      <Link
         to="/approvals"
         className="inline-flex items-center gap-2 rounded-sm text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         Открыть раздел согласований
 
         <ArrowUpRight className="size-3.5" />
-      </Link>}
+      </Link>
 
       <p className="text-[11px] leading-relaxed text-muted-foreground">
-        {isDemo ? 'Демонстрационная заявка.' : 'Возобновление через интерфейс пока недоступно.'}
+        {isDemo ? 'Демонстрационная заявка.' : 'После одобрения обработка продолжится автоматически в открытом диалоге.'}
       </p>
 
     </section>

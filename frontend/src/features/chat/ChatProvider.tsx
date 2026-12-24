@@ -1,3 +1,4 @@
+import { resume, type Details } from '../approvals/approvals.api'
 import { useCallback, useEffect } from 'react'
 import { useMatch } from 'react-router-dom'
 import { ApiError } from '@/api/client'
@@ -63,6 +64,35 @@ export function ChatProvider({
     useState<ChatStore>({})
 
   const storeRef = useRef<ChatStore>({})
+
+  const running = useRef(new Map<string, Promise<void>>())
+  const resumeApproval = useCallback((a: Details) => {
+    if (!api || a.user_id !== userId) return Promise.reject(new Error('Нет доступа'))
+    const previous = running.current.get(a.id)
+    if (previous) return previous
+    const job = resume(api, a, userId).then(response => {
+      const all = storeRef.current[userId] ?? []
+      const view = all.find(v => v.session.id === a.session_id)
+      const turns = view?.turns ?? []
+      const match = turns.find(t => t.request.client_message_id === a.client_message_id)
+      const updated: ChatTurn = {
+        sessionId: a.session_id, status: 'success', response,
+        createdAt: match?.createdAt ?? new Date().toISOString(),
+        request: match?.request ?? {client_message_id:a.client_message_id,content:'Согласованный запрос'},
+      }
+      const next: ChatSessionView = {
+        ...view,
+        title: view?.title ?? CHAT_DEFAULT_SESSION_TITLE,
+        session: view?.session ?? {id:a.session_id,created_at:updated.createdAt},
+        turns: match ? turns.map(t => t === match ? updated : t) : [...turns, updated],
+      }
+      storeRef.current = {...storeRef.current,[userId]:view
+        ? all.map(v => v === view ? next : v) : [next,...all]}
+      setStore(storeRef.current)
+    }).finally(() => running.current.delete(a.id))
+    running.current.set(a.id, job)
+    return job
+  }, [api,userId])
 
   const creatingUsersRef =
     useRef(new Set<string>())
@@ -141,7 +171,12 @@ export function ChatProvider({
       if (c.signal.aborted) return
       const all = storeRef.current[userId] ?? []
       const old = all.find(v => v.session.id === id)
-      const turns = prependHistory(rows, old?.turns ?? [])
+      const current = (old?.turns ?? []).map(turn => {
+        if (turn.request.content !== 'Согласованный запрос' || turn.status !== 'success') return turn
+        const original = rows.find(row => row.request.client_message_id === turn.request.client_message_id)
+        return original ? {...turn, request:original.request, createdAt:original.createdAt} : turn
+      })
+      const turns = prependHistory(rows, current)
       const view: ChatSessionView = {
         session: old?.session ?? { id, created_at: rows[0]?.createdAt ?? '' },
         title: old?.title ?? 'Диалог · ' + id.slice(-8),
@@ -471,7 +506,7 @@ export function ChatProvider({
   return (
     <ChatContext.Provider
       value={{
-        listError, listBusy, nextList, loadList,
+        resumeApproval, listError, listBusy, nextList, loadList,
         historyError, historyBusy, loadHistory, cooldown,
         sessions,
         isCreatingSession,

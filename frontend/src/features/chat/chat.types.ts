@@ -98,6 +98,7 @@ export interface ChatSessionView {
 // ==========================================
 
 export interface ChatContextValue {
+  resumeApproval: (a: components["schemas"]["ApprovalDetails"]) => Promise<void>
   listError: string
   listBusy: boolean
   nextList: number | null

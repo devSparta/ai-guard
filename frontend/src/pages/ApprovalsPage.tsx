@@ -1,3 +1,7 @@
+import { useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useChat } from '@/features/chat/useChat'
+import { allowed, decide, details, failure, queue, type Details } from '@/features/approvals/approvals.api'
 import { useAuth } from '@/features/auth/useAuth'
 import { useState } from 'react'
 
@@ -61,6 +65,7 @@ interface DecisionDialogState {
   approvalId: string
   decision: ApprovalDecisionValue
   actorId: string
+  detail?: Details
 }
 
 interface ApprovalNotice {
@@ -69,13 +74,20 @@ interface ApprovalNotice {
 }
 
 export function ApprovalsPage() {
-  const { user } = useAuth()
+  const { user, api, isDemo } = useAuth()
+  const { resumeApproval } = useChat()
+  const navigate = useNavigate()
+  const locked = useRef(false)
+  const [busy,setBusy] = useState(false)
+  const [refresh,reload] = useState(0)
+  const [loaded,setLoaded] = useState(false)
+  const [error,setError] = useState('')
   const { role } = useDemoProfile()
 
   const currentUserId = user?.id ?? DEMO_USER_IDS[role]
 
   const [approvals, setApprovals] =
-    useState<Approval[]>(createMockApprovals)
+    useState<Approval[]>(() => isDemo ? createMockApprovals() : [])
 
   const [filters, setFilters] =
     useState<ApprovalFilters>({
@@ -87,6 +99,26 @@ export function ApprovalsPage() {
 
   const [notice, setNotice] =
     useState<ApprovalNotice | null>(null)
+
+  useEffect(() => {
+    if (!api || dialog || busy) return
+    const c = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    const load = async () => {
+      try {
+        const items = await queue(api,c.signal)
+        if (c.signal.aborted) return
+        setApprovals(items)
+        setLoaded(true)
+        setError('')
+        timer = setTimeout(load, 20000)
+      } catch (e) {
+        if (!c.signal.aborted) setError(failure(e))
+      }
+    }
+    void load()
+    return () => { c.abort(); clearTimeout(timer) }
+  },[api,refresh,dialog,busy])
 
   const now = useApprovalClock()
 
@@ -120,7 +152,7 @@ export function ApprovalsPage() {
         )
       : undefined
 
-  function handleDecision(
+  async function handleDecision(
     approval: Approval,
     decision: ApprovalDecisionValue,
   ) {
@@ -155,6 +187,27 @@ export function ApprovalsPage() {
       return
     }
 
+    if (api) {
+      if (locked.current) return
+      locked.current = true
+      setBusy(true)
+      try {
+        const detail = await details(api,approval.id)
+        if (detail.status !== 'PENDING' || detail.user_id !== approval.user_id ||
+            detail.kind !== approval.kind || detail.request_id !== approval.request_id ||
+            !canDecideApproval({...detail,status:'PENDING'},role,currentUserId,Date.now())) {
+          setNotice({type:'error',message:'Заявка изменилась или истекла. Очередь обновляется.'})
+          return
+        }
+        setDialog({approvalId:approval.id, decision, actorId:currentUserId,detail})
+      } catch (e) {
+        setNotice({type:'error',message:failure(e)})
+      } finally {
+        locked.current = false
+        setBusy(false)
+      }
+      return
+    }
     setDialog({
       approvalId: approval.id,
       decision,
@@ -162,7 +215,7 @@ export function ApprovalsPage() {
     })
   }
 
-  function handleConfirmDecision() {
+  async function handleConfirmDecision() {
     if (!dialog) {
       return
     }
@@ -221,9 +274,38 @@ export function ApprovalsPage() {
       decision: dialog.decision,
     }
 
-    // Демонстрационная обработка.
-    // При интеграции здесь будет вызов:
-    // POST /approvals/{approval_id}/decision
+    if (api) {
+      if (locked.current || !dialog.detail) return
+      locked.current = true
+      setBusy(true)
+      setDialog(null)
+      let saved = false
+      try {
+        await decide(api,dialog.detail,role,currentUserId,payload.decision)
+        saved = true
+        setApprovals(old => old.filter(a => a.id !== approval.id))
+        if (approval.user_id === currentUserId && payload.decision === 'APPROVED') {
+          const a = await details(api,approval.id)
+          if (a.session_id !== dialog.detail.session_id || a.client_message_id !== dialog.detail.client_message_id ||
+              a.user_id !== currentUserId) throw new Error('Запрос изменился')
+          if (allowed(a,currentUserId)) {
+            await resumeApproval(a)
+            navigate('/chat/' + encodeURIComponent(a.session_id))
+            return
+          }
+          setNotice({type:'success',message:'Решение принято. Проверьте статус в исходном диалоге.'})
+          return
+        }
+        setNotice({type:'success',message:payload.decision === 'APPROVED'
+          ? 'Заявка одобрена. Продолжение доступно автору в чате.' : 'Заявка отклонена.'})
+      } catch (e) {
+        setNotice({type:'error',message:(saved ? 'Решение сохранено. Откройте исходный чат. ' : '') + failure(e)})
+      } finally {
+        locked.current = false
+        setBusy(false)
+      }
+      return
+    }
 
     setApprovals((current) =>
       current.filter(
@@ -269,7 +351,7 @@ export function ApprovalsPage() {
         </div>
       </div>
 
-      <div className="flex items-start gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-sm text-amber-400">
+      {isDemo ? <div className="flex items-start gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-sm text-amber-400">
         <Info className="mt-0.5 size-4 shrink-0" />
 
         <p>
@@ -278,7 +360,12 @@ export function ApprovalsPage() {
           Решения сохраняются только
           в текущем состоянии страницы.
         </p>
-      </div>
+      </div> : <div className="flex items-center justify-between gap-3 text-sm">
+        <span role="status" className={error ? 'text-red-400' : 'text-muted-foreground'}>
+          {busy ? 'Обработка заявки…' : error || (loaded ? 'Ожидающие заявки · автообновление каждые 20 секунд' : 'Загрузка очереди…')}
+        </span>
+        <Button variant="outline" disabled={busy} onClick={() => reload(n=>n+1)}>Обновить</Button>
+      </div>}
 
       {notice && (
         <div
@@ -316,6 +403,7 @@ export function ApprovalsPage() {
         </div>
       )}
 
+      {(isDemo || loaded) && <>
       <ApprovalStatsCards stats={stats} />
 
       <ApprovalFiltersBar
@@ -349,6 +437,7 @@ export function ApprovalsPage() {
         now={now}
         onDecision={handleDecision}
       />
+      </>}
 
       <div className="flex items-start gap-3 rounded-lg border border-border bg-card p-4">
         <ShieldCheck className="mt-0.5 size-5 shrink-0 text-teal-400" />
@@ -366,6 +455,7 @@ export function ApprovalsPage() {
 
       {dialog && selectedApproval && (
         <ApprovalDecisionDialog
+          detail={dialog.detail}
           approval={selectedApproval}
           decision={dialog.decision}
           now={now}

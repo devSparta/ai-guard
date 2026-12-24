@@ -28,6 +28,7 @@ import type {
 } from '../approvals.types'
 
 interface ApprovalDecisionDialogProps {
+  detail?: import('../approvals.api').Details
   approval: Approval
   decision: ApprovalDecisionValue
   now: number
@@ -37,7 +38,7 @@ interface ApprovalDecisionDialogProps {
 }
 
 export function ApprovalDecisionDialog({
-  approval,
+  approval, detail,
   decision,
   now,
   canDecide,
@@ -179,10 +180,17 @@ export function ApprovalDecisionDialog({
               : 'Запрос на согласование будет отклонён.'}
           </p>
 
-          <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-relaxed text-amber-400">
+          {detail ? <div className="space-y-2 rounded-lg border p-3 text-sm wrap-anywhere">
+            <p>Действие · {detail.tool_name || detail.kind}</p>
+            {detail.preview && <>
+              <p>Получатель · {detail.preview.to}</p>
+              <p>Тема · {detail.preview.subject}</p>
+            </>}
+            <p>Риск · {detail.risk_score ?? 'нет оценки'}</p>
+          </div> : <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-relaxed text-amber-400">
             Демонстрационный режим.
             Решение не отправляется на сервер.
-          </div>
+          </div>}
 
           {expired && (
             <p

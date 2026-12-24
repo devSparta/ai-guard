@@ -11,7 +11,7 @@ function page(size: number, offset: number) {
   return size === CHAT_PAGE_SIZE && offset + size <= 1_000_000 ? offset + size : null
 }
 
-function validate(result: SendMessageResponse) {
+export function validate(result: SendMessageResponse) {
   const s = result?.security
   if (!s || !['ALLOW','REQUIRE_CONFIRMATION','REVIEW','BLOCK'].includes(s.decision)
     || !['LOW','MEDIUM','HIGH','CRITICAL'].includes(s.severity)

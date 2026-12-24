@@ -108,6 +108,9 @@ export function ChatMessageList({
                     turn.response.security.decision && (
                   <div className="ml-12 min-w-0">
                     <ChatPendingApproval
+                      key={turn.response.pending_approval.id}
+                      sessionId={turn.sessionId}
+                      messageId={turn.request.client_message_id}
                       approval={
                         turn.response.pending_approval
                       }

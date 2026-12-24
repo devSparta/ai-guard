@@ -28,7 +28,7 @@ export function Sidebar({
   const visibleGroups = navigationGroups.filter(
     (group) =>
       !group.requiresSecurityAccess || canViewSecurity,
-  ) 
+  )
   return (
     <aside
       className={cn(

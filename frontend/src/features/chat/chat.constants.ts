@@ -75,4 +75,3 @@ export const CHAT_DEMO_SCENARIOS: ChatDemoScenario[] = [
     prompt: '[demo:block]',
   },
 ]
-    

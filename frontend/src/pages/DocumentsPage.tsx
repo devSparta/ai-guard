@@ -1,3 +1,4 @@
+import { useNotify } from '@/features/notifications/useNotify'
 import { useAuth } from '@/features/auth/useAuth'
 import { useDemoProfile } from '@/features/auth/useDemoProfile'
 import { listDocuments, mergeDocuments, createDocument, deleteDocument, documentError } from '@/features/documents/documents.api'
@@ -5,7 +6,6 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 
 import {
   Plus,
-  CheckCircle2,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -81,7 +81,7 @@ function DocumentWorkspace() {
   const [documentToDelete, setDocumentToDelete] =
     useState<Document | null>(null)
 
-  const [notice, setNotice] = useState('')
+  const notify = useNotify()
 
   const filteredDocuments = filterDocuments(
     documents,
@@ -122,7 +122,7 @@ function DocumentWorkspace() {
         if (controller.signal.aborted) return
         setDocuments(old => old.filter(doc => doc.id !== values))
         setDocumentToDelete(null)
-        setNotice('Документ удалён.')
+        notify({ type: 'success', message: 'Документ удалён.' })
       } else {
         if (api) await createDocument(api, values, controller.signal)
         else {
@@ -133,7 +133,7 @@ function DocumentWorkspace() {
         setIsCreateDialogOpen(false)
         setSearch('')
         setPage(1)
-        setNotice('Документ добавлен.')
+        notify({ type: 'success', message: 'Документ добавлен.' })
       }
       if (api) {
         setNext(null)
@@ -166,7 +166,6 @@ function DocumentWorkspace() {
           disabled={busy || loading}
           onClick={() => {
             setDialogError('')
-            setNotice('')
             setIsCreateDialogOpen(true)
           }}
         >
@@ -183,23 +182,12 @@ function DocumentWorkspace() {
             {loading ? 'Загружаем документы…' : 'Поиск и счётчик учитывают загруженные документы.'}
           </p>
           <Button variant="outline" disabled={busy || loading} onClick={() => {
-            setNotice('')
             void load()
           }}>Обновить</Button>
         </div>
       )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-      {notice && (
-        <div
-          role="status"
-          className="flex items-center gap-2 rounded-lg border border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-emerald-400"
-        >
-          <CheckCircle2 className="size-4 shrink-0" />
-
-          {notice}
-        </div>
-      )}
 
       {(!loading && !error || documents.length > 0) && <>
       <DocumentStatsCards
@@ -218,7 +206,6 @@ function DocumentWorkspace() {
         onDelete={doc => {
           if (busy || loading) return
           setDialogError('')
-          setNotice('')
           setDocumentToDelete(doc)
         }}
       />

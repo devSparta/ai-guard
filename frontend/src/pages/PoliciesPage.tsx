@@ -1,8 +1,9 @@
+import { useNotify } from '@/features/notifications/useNotify'
 import { useAuth } from '@/features/auth/useAuth'
 import { ApiError } from '@/api/client'
 import { listPolicies, savePolicy, policyError } from '@/features/policies/policies.api'
 import { useEffect, useRef, useState } from 'react'
-import { Eye, Plus, ShieldCheck } from 'lucide-react'
+import { Eye, Plus } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 
@@ -77,8 +78,7 @@ function PolicyWorkspace() {
 
   const [dialog, setDialog] = useState<DialogState>(null)
 
-  const [conflict, setConflict] = useState('')
-  const [notice, setNotice] = useState('')
+  const notify = useNotify()
 
   // Сбрасываем черновик при потере прав, сохраняя список политик.
   if (!canManagePolicies && dialog) setDialog(null)
@@ -91,8 +91,6 @@ function PolicyWorkspace() {
   function handleCreate() {
     if (!canManagePolicies) return
 
-    setNotice('')
-    setConflict('')
     setFormError('')
     setDialog({ mode: 'create' })
   }
@@ -100,8 +98,6 @@ function PolicyWorkspace() {
   function handleEdit(policy: Policy) {
     if (!canManagePolicies) return
 
-    setNotice('')
-    setConflict('')
     setFormError('')
     setDialog({ mode: 'edit', policy })
   }
@@ -127,14 +123,13 @@ function PolicyWorkspace() {
       setPolicies(rows => rows.some(row => row.id === saved.id)
         ? rows.map(row => row.id === saved.id ? saved : row)
         : [...rows,saved])
-      setNotice((isDemo ? 'Демо · ' : '') + (current ? 'Политика обновлена.' : 'Политика создана.') +
-        ' Версия v' + saved.version)
+      notify({ type: 'success', message: (isDemo ? 'Демо · ' : '') + (current ? 'Политика обновлена.' : 'Политика создана.') +
+        ' Версия v' + saved.version })
       setDialog(null)
     } catch (e) {
       if (e instanceof ApiError && (e.status === 409 || e.status === 404)) {
         setDialog(null)
-        setNotice('')
-        setConflict(policyError(e))
+        notify({ type: 'warning', message: policyError(e) })
         refresh()
       } else {
         setFormError(policyError(e))
@@ -179,22 +174,12 @@ function PolicyWorkspace() {
         <span role="status" className="text-sm text-muted-foreground">
           {loading ? 'Загрузка политик…' : error ? 'Список недоступен' : 'Последние версии правил'}
         </span>
-        <Button variant="outline" disabled={loading || saving} onClick={() => { setNotice(''); refresh() }}>
+        <Button variant="outline" disabled={loading || saving} onClick={() => { refresh() }}>
           Обновить
         </Button>
       </div>}
-      {conflict && <p role="alert" className="text-sm text-amber-400">{conflict}</p>}
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
-      {notice && (
-        <div
-          role="status"
-          className="flex items-center gap-2 rounded-lg border border-green-400/20 bg-green-400/5 px-4 py-3 text-sm text-green-400"
-        >
-          <ShieldCheck className="size-4 shrink-0" />
-          {notice}
-        </div>
-      )}
 
       {!loading && !error && <>
       <PolicyStatsCards policies={policies} />

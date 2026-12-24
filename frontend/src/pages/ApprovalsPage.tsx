@@ -1,3 +1,4 @@
+import { useNotify } from '@/features/notifications/useNotify'
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useChat } from '@/features/chat/useChat'
@@ -8,9 +9,6 @@ import { useState } from 'react'
 import {
   Info,
   ShieldCheck,
-  CheckCircle2,
-  AlertCircle,
-  X,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -68,11 +66,6 @@ interface DecisionDialogState {
   detail?: Details
 }
 
-interface ApprovalNotice {
-  type: 'success' | 'error'
-  message: string
-}
-
 export function ApprovalsPage() {
   const { user, api, isDemo } = useAuth()
   const { resumeApproval } = useChat()
@@ -97,8 +90,7 @@ export function ApprovalsPage() {
   const [dialog, setDialog] =
     useState<DecisionDialogState | null>(null)
 
-  const [notice, setNotice] =
-    useState<ApprovalNotice | null>(null)
+  const notify = useNotify()
 
   useEffect(() => {
     if (!api || dialog || busy) return
@@ -156,12 +148,11 @@ export function ApprovalsPage() {
     approval: Approval,
     decision: ApprovalDecisionValue,
   ) {
-    setNotice(null)
 
     const currentTime = Date.now()
 
     if (isApprovalExpired(approval, currentTime)) {
-      setNotice({
+      notify({
         type: 'error',
         message:
           'Срок действия согласования истёк.',
@@ -178,7 +169,7 @@ export function ApprovalsPage() {
         currentTime,
       )
     ) {
-      setNotice({
+      notify({
         type: 'error',
         message:
           'Недостаточно прав для принятия решения.',
@@ -196,12 +187,12 @@ export function ApprovalsPage() {
         if (detail.status !== 'PENDING' || detail.user_id !== approval.user_id ||
             detail.kind !== approval.kind || detail.request_id !== approval.request_id ||
             !canDecideApproval({...detail,status:'PENDING'},role,currentUserId,Date.now())) {
-          setNotice({type:'error',message:'Заявка изменилась или истекла. Очередь обновляется.'})
+          notify({type:'error',message:'Заявка изменилась или истекла. Очередь обновляется.'})
           return
         }
         setDialog({approvalId:approval.id, decision, actorId:currentUserId,detail})
       } catch (e) {
-        setNotice({type:'error',message:failure(e)})
+        notify({type:'error',message:failure(e)})
       } finally {
         locked.current = false
         setBusy(false)
@@ -227,7 +218,7 @@ export function ApprovalsPage() {
     if (!approval) {
       setDialog(null)
 
-      setNotice({
+      notify({
         type: 'error',
         message:
           'Согласование больше недоступно.',
@@ -241,7 +232,7 @@ export function ApprovalsPage() {
     if (isApprovalExpired(approval, currentTime)) {
       setDialog(null)
 
-      setNotice({
+      notify({
         type: 'error',
         message:
           'Срок действия согласования истёк.',
@@ -261,7 +252,7 @@ export function ApprovalsPage() {
     ) {
       setDialog(null)
 
-      setNotice({
+      notify({
         type: 'error',
         message:
           'Недостаточно прав для принятия решения.',
@@ -290,16 +281,17 @@ export function ApprovalsPage() {
               a.user_id !== currentUserId) throw new Error('Запрос изменился')
           if (allowed(a,currentUserId)) {
             await resumeApproval(a)
+            notify({type:'success',message:'Запрос подтверждён. Результат доступен в чате.'})
             navigate('/chat/' + encodeURIComponent(a.session_id))
             return
           }
-          setNotice({type:'success',message:'Решение принято. Проверьте статус в исходном диалоге.'})
+          notify({type:'success',message:'Решение принято. Проверьте статус в исходном диалоге.'})
           return
         }
-        setNotice({type:'success',message:payload.decision === 'APPROVED'
+        notify({type:'success',message:payload.decision === 'APPROVED'
           ? 'Заявка одобрена. Продолжение доступно автору в чате.' : 'Заявка отклонена.'})
       } catch (e) {
-        setNotice({type:'error',message:(saved ? 'Решение сохранено. Откройте исходный чат. ' : '') + failure(e)})
+        notify({type:'error',message:(saved ? 'Решение сохранено. Откройте исходный чат. ' : '') + failure(e)})
       } finally {
         locked.current = false
         setBusy(false)
@@ -322,7 +314,7 @@ export function ApprovalsPage() {
         : 'Демонстрационное согласование одобрено.'
       : 'Демонстрационное согласование отклонено.'
 
-    setNotice({
+    notify({
       type: 'success',
       message,
     })
@@ -366,42 +358,6 @@ export function ApprovalsPage() {
         </span>
         <Button variant="outline" disabled={busy} onClick={() => reload(n=>n+1)}>Обновить</Button>
       </div>}
-
-      {notice && (
-        <div
-          role={
-            notice.type === 'error'
-              ? 'alert'
-              : 'status'
-          }
-          className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-sm ${
-            notice.type === 'success'
-              ? 'border-emerald-500/20 bg-emerald-500/5 text-emerald-400'
-              : 'border-red-500/20 bg-red-500/5 text-red-400'
-          }`}
-        >
-          {notice.type === 'success' ? (
-            <CheckCircle2 className="size-5 shrink-0" />
-          ) : (
-            <AlertCircle className="size-5 shrink-0" />
-          )}
-
-          <p className="flex-1">
-            {notice.message}
-          </p>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-7 text-current hover:text-current"
-            aria-label="Закрыть уведомление"
-            onClick={() => setNotice(null)}
-          >
-            <X className="size-4" />
-          </Button>
-        </div>
-      )}
 
       {(isDemo || loaded) && <>
       <ApprovalStatsCards stats={stats} />

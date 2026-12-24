@@ -44,9 +44,9 @@ export function Header({
         </span>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 text-xs text-warning">
-        <span className="size-2 rounded-full bg-warning" />
-        <span>{isDemo ? 'Демо-режим' : pathname === '/simulator' ? 'Симулятор · API' : pathname === '/security/dashboard' ? 'Обзор · API' : pathname.startsWith('/security/events') ? 'События · API' : pathname.startsWith('/chat') ? 'Чат · API' : pathname === '/policies' ? 'Политики · API' : pathname === '/approvals' ? 'Согласования · API' : pathname === '/documents' ? 'Документы · API' : 'Вход через API · Данные демо'}</span>
+      <div className={`flex shrink-0 items-center gap-2 text-xs ${isDemo ? 'text-warning' : 'text-primary'}`}>
+        <span className="size-2 rounded-full bg-current" />
+        <span>{isDemo ? 'Демо-режим' : 'Режим API'}</span>
       </div>
     </header>
   )

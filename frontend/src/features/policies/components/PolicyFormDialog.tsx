@@ -39,12 +39,16 @@ export type PolicyFormValues = CreatePolicy
 
 type PolicyFormDialogProps = {
   policy?: Policy
+  demo: boolean
+  saving: boolean
+  error: string
   onClose: () => void
   onSave: (values: PolicyFormValues) => void
 }
 
 export function PolicyFormDialog({
   policy,
+  demo, saving, error,
   onClose,
   onSave,
 }: PolicyFormDialogProps) {
@@ -71,24 +75,18 @@ export function PolicyFormDialog({
     POLICY_DECISION_LABELS,
   ) as PolicyDecision[]
 
- const hasChanges =
-  !policy ||
-  category !== policy.category ||
-  decision !== policy.decision ||
-  enabled !== policy.enabled
+  const hasChanges = !policy || category !== policy.category ||
+    decision !== policy.decision || enabled !== policy.enabled
 
-const canSubmit =
-  category !== '' &&
-  decision !== '' &&
-  hasChanges
+  const canSubmit = category !== '' && decision !== '' && hasChanges && !saving
 
   function handleSubmit(
     event: React.FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
 
-    if (!category || !decision || !hasChanges) {
-        return
+    if (!category || !decision || !canSubmit) {
+      return
     }
 
     onSave({
@@ -105,7 +103,7 @@ const canSubmit =
         if (!open) onClose()
       }}
     >
-      <DialogContent className="sm:max-w-[520px]">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[520px]">
         <DialogHeader>
           <div className="mb-2 flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
             {isEditing ? (
@@ -138,6 +136,7 @@ const canSubmit =
             </Label>
 
             <Select
+              disabled={saving}
               value={category}
               onValueChange={(value) =>
                 setCategory(value as PolicyCategory)
@@ -175,6 +174,7 @@ const canSubmit =
             </Label>
 
             <Select
+              disabled={saving}
               value={decision}
               onValueChange={(value) =>
                 setDecision(value as PolicyDecision)
@@ -216,6 +216,7 @@ const canSubmit =
             </div>
 
             <Switch
+              disabled={saving}
               id="policy-enabled"
               checked={enabled}
               onCheckedChange={setEnabled}
@@ -234,16 +235,18 @@ const canSubmit =
             </div>
           )}
 
-          <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-relaxed text-amber-400">
+          {demo && <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-relaxed text-amber-400">
             Демонстрационный режим. Изменения не
             отправляются на сервер и не влияют
             на реальные проверки безопасности.
-          </div>
+          </div>}
+          {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
           <DialogFooter>
             <Button
               type="button"
               variant="outline"
+              disabled={saving}
               onClick={onClose}
             >
               Отмена
@@ -253,7 +256,7 @@ const canSubmit =
               type="submit"
               disabled={!canSubmit}
             >
-              {isEditing
+              {saving ? 'Сохранение…' : isEditing
                 ? 'Сохранить изменения'
                 : 'Создать политику'}
             </Button>

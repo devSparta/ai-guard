@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { useAuth } from '@/features/auth/useAuth'
+import { ApiError } from '@/api/client'
+import { listPolicies, savePolicy, policyError } from '@/features/policies/policies.api'
+import { useEffect, useRef, useState } from 'react'
 import { Eye, Plus, ShieldCheck } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -24,7 +27,7 @@ import { filterPolicies } from '@/features/policies/policies.utils'
 import type {
   Policy,
   PolicyFilters,
-  UpdatePolicy,
+
 } from '@/features/policies/policies.types'
 
 type DialogState =
@@ -33,11 +36,40 @@ type DialogState =
   | null
 
 export function PoliciesPage() {
-  const { canManagePolicies } = useDemoProfile()
+  const { user, isDemo } = useAuth()
+  return <PolicyWorkspace key={isDemo ? 'demo' : user?.id} />
+}
 
-  const [policies, setPolicies] = useState<Policy[]>(
-    () => [...MOCK_POLICIES],
-  )
+function PolicyWorkspace() {
+  const { canManagePolicies } = useDemoProfile()
+  const { api, isDemo } = useAuth()
+  const [policies, setPolicies] = useState<Policy[]>(() => isDemo ? [...MOCK_POLICIES] : [])
+  const [loading, setLoading] = useState(!isDemo)
+  const [revision, setRevision] = useState(0)
+  const [saving, setSaving] = useState(false)
+  const lock = useRef(false)
+  const [error, setError] = useState('')
+  const [formError, setFormError] = useState('')
+
+  function refresh() {
+    setLoading(true)
+    setError('')
+    setRevision(n => n + 1)
+  }
+
+  useEffect(() => {
+    if (!api) return
+    const controller = new AbortController()
+    const { signal } = controller
+    listPolicies(api,signal).then(rows => {
+      if (!signal.aborted) setPolicies(rows)
+    }).catch(e => {
+      if (!signal.aborted) setError(policyError(e))
+    }).finally(() => {
+      if (!signal.aborted) setLoading(false)
+    })
+    return () => controller.abort()
+  }, [api,revision])
 
   const [filters, setFilters] = useState<PolicyFilters>({
     ...DEFAULT_POLICY_FILTERS,
@@ -45,6 +77,7 @@ export function PoliciesPage() {
 
   const [dialog, setDialog] = useState<DialogState>(null)
 
+  const [conflict, setConflict] = useState('')
   const [notice, setNotice] = useState('')
 
   // Сбрасываем черновик при потере прав, сохраняя список политик.
@@ -59,6 +92,8 @@ export function PoliciesPage() {
     if (!canManagePolicies) return
 
     setNotice('')
+    setConflict('')
+    setFormError('')
     setDialog({ mode: 'create' })
   }
 
@@ -66,49 +101,48 @@ export function PoliciesPage() {
     if (!canManagePolicies) return
 
     setNotice('')
+    setConflict('')
+    setFormError('')
     setDialog({ mode: 'edit', policy })
   }
 
-  function handleSave(values: PolicyFormValues) {
-    if (!canManagePolicies || !dialog) return
+  async function handleSave(values: PolicyFormValues) {
+    if (!canManagePolicies || !dialog || lock.current || loading || error) return
+    const current = dialog.mode === 'edit' ? dialog.policy : undefined
+    lock.current = true
+    setSaving(true)
+    setFormError('')
+    try {
+      let saved: Policy
+      if (api) {
+        saved = await savePolicy(api,values,current)
+      } else if (isDemo) {
+        const changedRule = current && (values.category !== current.category || values.decision !== current.decision)
+        saved = {
+          ...values, id: current?.id ?? crypto.randomUUID(),
+          version: current ? current.version + Number(changedRule) : 1,
+        }
+      } else return
 
-    if (dialog.mode === 'create') {
-      const newPolicy: Policy = {
-        ...values,
-        id: crypto.randomUUID(),
-        version: 1,
+      setPolicies(rows => rows.some(row => row.id === saved.id)
+        ? rows.map(row => row.id === saved.id ? saved : row)
+        : [...rows,saved])
+      setNotice((isDemo ? 'Демо · ' : '') + (current ? 'Политика обновлена.' : 'Политика создана.') +
+        ' Версия v' + saved.version)
+      setDialog(null)
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 409 || e.status === 404)) {
+        setDialog(null)
+        setNotice('')
+        setConflict(policyError(e))
+        refresh()
+      } else {
+        setFormError(policyError(e))
       }
-
-      setPolicies((current) => [
-        ...current,
-        newPolicy,
-      ])
-
-      setNotice('Демонстрационная политика создана.')
-    } else {
-      const policyId = dialog.policy.id
-
-      const payload: UpdatePolicy = {
-        ...values,
-        version: dialog.policy.version,
-      }
-
-      setPolicies((current) =>
-        current.map((policy) =>
-          policy.id === policyId
-            ? {
-                ...policy,
-                ...payload,
-                version: payload.version + 1,
-              }
-            : policy,
-        ),
-      )
-
-      setNotice('Демонстрационная политика обновлена.')
+    } finally {
+      lock.current = false
+      setSaving(false)
     }
-
-    setDialog(null)
   }
 
   return (
@@ -126,7 +160,7 @@ export function PoliciesPage() {
         </div>
 
         {canManagePolicies ? (
-          <Button onClick={handleCreate}>
+          <Button disabled={loading || saving || !!error} onClick={handleCreate}>
             <Plus className="size-4" />
             Создать политику
           </Button>
@@ -138,10 +172,19 @@ export function PoliciesPage() {
         )}
       </div>
 
-      <div className="flex items-center gap-2 rounded-lg border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-400">
+      {isDemo ? <div className="flex items-center gap-2 rounded-lg border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-400">
         <span className="size-2 shrink-0 rounded-full bg-amber-400" />
         Отображаются демонстрационные данные. Backend не подключён.
-      </div>
+      </div> : <div className="flex items-center justify-between gap-3">
+        <span role="status" className="text-sm text-muted-foreground">
+          {loading ? 'Загрузка политик…' : error ? 'Список недоступен' : 'Последние версии правил'}
+        </span>
+        <Button variant="outline" disabled={loading || saving} onClick={() => { setNotice(''); refresh() }}>
+          Обновить
+        </Button>
+      </div>}
+      {conflict && <p role="alert" className="text-sm text-amber-400">{conflict}</p>}
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
       {notice && (
         <div
@@ -153,6 +196,7 @@ export function PoliciesPage() {
         </div>
       )}
 
+      {!loading && !error && <>
       <PolicyStatsCards policies={policies} />
 
       <PolicyFiltersBar
@@ -166,12 +210,13 @@ export function PoliciesPage() {
         canManage={canManagePolicies}
         onEdit={handleEdit}
       />
+      </>}
 
       <p className="text-xs leading-relaxed text-muted-foreground">
         Политики определяют правила обработки угроз системой
         безопасности. Изменение политик доступно администратору.
         Frontend не выполняет проверки безопасности самостоятельно.
-        Изменения в демонстрационном режиме временные.
+        {isDemo ? 'Изменения в демо-режиме временные.' : 'Чтобы приостановить действие правила, отключите его в форме редактирования.'}
       </p>
 
       {canManagePolicies && dialog && (
@@ -186,7 +231,10 @@ export function PoliciesPage() {
               ? dialog.policy
               : undefined
           }
-          onClose={() => setDialog(null)}
+          saving={saving}
+          error={formError}
+          demo={isDemo}
+          onClose={() => { if (!lock.current) setDialog(null) }}
           onSave={handleSave}
         />
       )}

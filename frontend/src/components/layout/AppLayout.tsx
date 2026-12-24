@@ -1,6 +1,6 @@
 import { Notifications } from '@/features/notifications/Notifications'
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 
 import { Sidebar } from './Sidebar'
@@ -50,7 +50,15 @@ export function AppLayout() {
 
         <main className="min-h-0 flex-1 overflow-y-auto">
           <Notifications>
-            <Outlet />
+            <Suspense
+              fallback={
+                <div role="status" className="p-6 text-sm text-muted-foreground">
+                  Загрузка раздела…
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
           </Notifications>
         </main>
       </div>

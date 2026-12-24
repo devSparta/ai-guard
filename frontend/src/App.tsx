@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import {
   Navigate,
   Route,
@@ -7,21 +8,38 @@ import {
 import { AppLayout } from '@/components/layout/AppLayout'
 
 import { LoginPage } from '@/pages/LoginPage'
-import { ChatPage } from '@/pages/ChatPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
-import { DashboardPage } from '@/pages/DashboardPage'
-import { SecurityEventsPage } from '@/pages/SecurityEventsPage'
-import { SecurityEventDetailsPage } from '@/pages/SecurityEventDetailsPage'
-import { PoliciesPage } from '@/pages/PoliciesPage'
-import { DocumentsPage } from '@/pages/DocumentsPage'
-import { ApprovalsPage } from '@/pages/ApprovalsPage'
-import { SimulatorPage } from '@/pages/SimulatorPage'
 import { ChatProvider } from '@/features/chat/ChatProvider'
 
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { DemoProfileProvider } from '@/features/auth/DemoProfileProvider'
 import { RequireSecurityAccess } from '@/features/auth/RequireSecurityAccess'
+
+const ChatPage = lazy(() =>
+  import('@/pages/ChatPage').then((module) => ({ default: module.ChatPage })),
+)
+const DashboardPage = lazy(() =>
+  import('@/pages/DashboardPage').then((module) => ({ default: module.DashboardPage })),
+)
+const SecurityEventsPage = lazy(() =>
+  import('@/pages/SecurityEventsPage').then((module) => ({ default: module.SecurityEventsPage })),
+)
+const SecurityEventDetailsPage = lazy(() =>
+  import('@/pages/SecurityEventDetailsPage').then((module) => ({ default: module.SecurityEventDetailsPage })),
+)
+const PoliciesPage = lazy(() =>
+  import('@/pages/PoliciesPage').then((module) => ({ default: module.PoliciesPage })),
+)
+const DocumentsPage = lazy(() =>
+  import('@/pages/DocumentsPage').then((module) => ({ default: module.DocumentsPage })),
+)
+const ApprovalsPage = lazy(() =>
+  import('@/pages/ApprovalsPage').then((module) => ({ default: module.ApprovalsPage })),
+)
+const SimulatorPage = lazy(() =>
+  import('@/pages/SimulatorPage').then((module) => ({ default: module.SimulatorPage })),
+)
 
 function App() {
   return (

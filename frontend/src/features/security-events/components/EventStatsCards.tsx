@@ -11,22 +11,23 @@ import type {
 
 interface EventStatsCardsProps {
   events: DemoSecurityEvent[]
+  stats?: import('@/types/api').components['schemas']['Stats']
 }
 
 export function EventStatsCards({
-  events,
+  events, stats,
 }: EventStatsCardsProps) {
   const cards = [
     {
       label: 'Всего событий',
-      value: events.length,
+      value: stats?.total ?? events.length,
       icon: Activity,
       color: 'text-teal-400',
       background: 'bg-teal-400/10',
     },
     {
       label: 'Блокировки',
-      value: events.filter(
+      value: stats?.blocked ?? events.filter(
         (event) => event.security.decision === 'BLOCK',
       ).length,
       icon: ShieldX,
@@ -35,7 +36,7 @@ export function EventStatsCards({
     },
     {
       label: 'На рассмотрении',
-      value: events.filter(
+      value: stats?.review ?? events.filter(
         (event) => event.security.decision === 'REVIEW',
       ).length,
       icon: Eye,
@@ -44,7 +45,7 @@ export function EventStatsCards({
     },
     {
       label: 'Подтверждения',
-      value: events.filter(
+      value: stats?.confirmation ?? events.filter(
         (event) =>
           event.security.decision === 'REQUIRE_CONFIRMATION',
       ).length,

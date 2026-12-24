@@ -1,3 +1,8 @@
+import { useCallback } from 'react'
+import { useLocation } from 'react-router-dom'
+import { useAuth } from '@/features/auth/useAuth'
+import { eventDetails } from '@/features/security-events/security-events.api'
+import { useEventData } from '@/features/security-events/useEventData'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -85,9 +90,20 @@ function DetailRow({
 export function SecurityEventDetailsPage() {
   const { eventId } = useParams<{ eventId: string }>()
 
-  const event = mockSecurityEvents.find(
-    (item) => item.id === eventId,
-  )
+  const {api,isDemo} = useAuth()
+  const state = useLocation().state
+  const [revision,retry] = useState(0)
+  return <EventView key={eventId + '-' + revision} id={eventId ?? ''} api={api} isDemo={isDemo}
+    state={state} retry={()=>retry(n=>n+1)}/>
+}
+
+function EventView({id,api,isDemo,state,retry}:{
+  id:string;api:ReturnType<typeof useAuth>['api'];isDemo:boolean;state:unknown;retry:()=>void
+}) {
+  const load = useCallback((signal:AbortSignal)=>eventDetails(api!,id,signal),[api,id])
+  const result = useEventData(load,!!api)
+  if (!isDemo && !result) return <p className="p-6" role="status">Загрузка события…</p>
+  const event = isDemo ? mockSecurityEvents.find(item=>item.id===id) : result?.data
 
   if (!event) {
     return (
@@ -97,16 +113,13 @@ export function SecurityEventDetailsPage() {
         </div>
 
         <h1 className="text-2xl font-semibold">
-          Событие не найдено
+          {result?.error ?? "Событие не найдено"}
         </h1>
 
-        <p className="max-w-md text-sm text-muted-foreground">
-          Событие с указанным идентификатором отсутствует
-          в журнале безопасности.
-        </p>
+        {!isDemo && <Button onClick={retry}>Повторить</Button>}
 
         <Button asChild variant="outline">
-          <Link to="/security/events">
+          <Link state={state} to="/security/events">
             <ArrowLeft className="size-4" />
             Вернуться к событиям
           </Link>
@@ -138,7 +151,7 @@ export function SecurityEventDetailsPage() {
         variant="ghost"
         className="-ml-2 gap-2 text-muted-foreground"
       >
-        <Link to="/security/events">
+        <Link state={state} to="/security/events">
           <ArrowLeft className="size-4" />
           Назад к событиям
         </Link>
@@ -160,10 +173,10 @@ export function SecurityEventDetailsPage() {
       </div>
 
       {/* Demo mode notice */}
-      <div className="flex items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-sm text-amber-400">
+      {isDemo && <div className="flex items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-sm text-amber-400">
         <span className="size-2 shrink-0 rounded-full bg-amber-400" />
         Отображаются демонстрационные данные. Backend не подключён.
-      </div>
+      </div>}
 
       {/* Security summary */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -367,7 +380,7 @@ export function SecurityEventDetailsPage() {
         </div>
 
         <pre className="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs leading-relaxed text-primary">
-          {JSON.stringify(event, null, 2)}
+          {JSON.stringify(event, isDemo ? undefined : (key,value)=>key==='title'?undefined:value, 2)}
         </pre>
       </Card>
     </div>

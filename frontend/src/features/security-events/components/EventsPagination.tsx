@@ -15,7 +15,8 @@ export function EventsPagination({
   total,
   onPageChange,
 }: EventsPaginationProps) {
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const totalPages = Math.min(1 + Math.floor(1000000 / pageSize),Math.max(1, Math.ceil(total / pageSize)))
+  const start = Math.max(1,Math.min(page-2,totalPages-4))
 
   const firstItem =
     total === 0 ? 0 : (page - 1) * pageSize + 1
@@ -25,7 +26,7 @@ export function EventsPagination({
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-5 py-4">
       <p className="text-sm text-muted-foreground">
-        Показано {firstItem}–{lastItem} из {total}
+        Показано {firstItem}–{lastItem} из {total}{page === totalPages && lastItem < total && ' · Уточните фильтры для дальнейшего поиска'}
       </p>
 
       <div className="flex items-center gap-2">
@@ -40,8 +41,8 @@ export function EventsPagination({
         </Button>
 
         {Array.from(
-          { length: totalPages },
-          (_, index) => index + 1,
+          { length: Math.min(5,totalPages) },
+          (_, index) => index + start,
         ).map((pageNumber) => (
           <Button
             key={pageNumber}

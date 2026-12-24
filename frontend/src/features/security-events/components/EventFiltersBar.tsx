@@ -15,6 +15,7 @@ import {
 } from '../security-events.constants'
 
 interface EventFiltersBarProps {
+  onReset?: () => void
   filters: EventFilters
   onChange: (filters: EventFilters) => void
 }
@@ -24,7 +25,7 @@ const selectClassName =
 
 export function EventFiltersBar({
   filters,
-  onChange,
+  onChange, onReset,
 }: EventFiltersBarProps) {
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-5">
@@ -33,7 +34,7 @@ export function EventFiltersBar({
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 
           <Input
-            value={filters.search}
+            maxLength={128} value={filters.search}
             onChange={(event) =>
               onChange({
                 ...filters,
@@ -50,7 +51,7 @@ export function EventFiltersBar({
           variant="outline"
           className="h-10 gap-2"
           onClick={() =>
-            onChange({ ...defaultEventFilters })
+            onReset ? onReset() : onChange({ ...defaultEventFilters })
           }
         >
           <RotateCcw className="size-4" />

@@ -9,13 +9,14 @@ import { sourceTypeLabels } from '../security-events.constants'
 import { formatEventDate } from '../security-events.utils'
 
 interface EventsTableProps {
+  journalState?: unknown
   events: DemoSecurityEvent[]
 }
 
 const headerClassName =
   'px-5 py-4 text-left text-xs font-medium text-muted-foreground'
 
-export function EventsTable({ events }: EventsTableProps) {
+export function EventsTable({ events, journalState }: EventsTableProps) {
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       <div className="border-b border-border px-5 py-5">
@@ -110,7 +111,7 @@ export function EventsTable({ events }: EventsTableProps) {
 
                   <td className="px-3 py-4">
                     <Link
-                      to={`/security/events/${event.id}`}
+                      state={{journalState}} to={`/security/events/${event.id}`}
                       aria-label={`Подробнее: ${event.title}`}
                       title="Подробнее о событии"
                       className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"

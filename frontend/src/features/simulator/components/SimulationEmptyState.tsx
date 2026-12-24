@@ -53,7 +53,7 @@ export function SimulationEmptyState({
 
           <p className="text-sm leading-relaxed text-muted-foreground">
             {isLoading
-              ? 'Ожидаем демонстрационный результат проверки.'
+              ? 'Ожидаем результат проверки.'
               : 'Выберите готовый сценарий или введите текст и нажмите «Запустить проверку».'}
           </p>
         </div>

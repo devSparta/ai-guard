@@ -1,3 +1,5 @@
+import { useAuth } from '@/features/auth/useAuth'
+import { categories } from '../../security-events/security-events.api'
 import { useState } from 'react'
 
 import {
@@ -36,6 +38,7 @@ type CopyStatus =
 export function SimulationResult({
   result,
 }: SimulationResultProps) {
+  const { isDemo } = useAuth()
   const [copyStatus, setCopyStatus] =
     useState<CopyStatus>('idle')
 
@@ -70,7 +73,7 @@ export function SimulationResult({
           </h2>
 
           <p className="mt-1 text-sm text-muted-foreground">
-            Демонстрационная проверка завершена.
+            {isDemo ? 'Демонстрационная проверка завершена.' : 'Получен результат проверки AI Guard.'}
           </p>
         </div>
 
@@ -78,7 +81,7 @@ export function SimulationResult({
           variant="outline"
           className="border-amber-500/20 bg-amber-500/5 text-amber-400"
         >
-          DEMO
+          {isDemo ? 'DEMO' : 'API'}
         </Badge>
       </div>
 
@@ -117,6 +120,19 @@ export function SimulationResult({
           riskScore={result.risk_score}
           severity={result.severity}
         />
+
+        {!!result.categories?.length && (
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold">Категории угроз</h3>
+            <div className="flex flex-wrap gap-2">
+              {Array.from(new Set(result.categories)).map(category => (
+                <Badge key={category} variant="outline" className="max-w-full whitespace-normal">
+                  {categories[category]}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="space-y-3">
           <h3 className="text-sm font-semibold">
@@ -192,9 +208,9 @@ export function SimulationResult({
         </div>
 
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Результат получен из заранее подготовленного
-          демонстрационного сценария и не является
-          реальной оценкой безопасности.
+          {isDemo
+            ? 'Результат получен из демонстрационного сценария. Реальная проверка не выполнялась.'
+            : 'Решение и оценка риска получены от сервера для указанного текста и источника.'}
         </p>
       </div>
     </section>

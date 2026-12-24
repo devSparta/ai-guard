@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react'
+import { simulate, simulationError } from '@/features/simulator/simulator.api'
+import { useAuth } from '@/features/auth/useAuth'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   FlaskConical,
@@ -56,6 +58,15 @@ type SimulationState =
     }
 
 export function SimulatorPage() {
+  const { isDemo, user } = useAuth()
+  return <Workspace key={isDemo ? 'demo' : user?.id} />
+}
+
+function Workspace() {
+  const { isDemo, api } = useAuth()
+  const controller = useRef<AbortController | null>(null)
+  useEffect(() => () => controller.current?.abort(), [])
+
   const [request, setRequest] =
     useState<SimulationRequest>({
       ...DEFAULT_SIMULATION_REQUEST,
@@ -66,7 +77,6 @@ export function SimulatorPage() {
       status: 'idle',
     })
 
-  const requestInProgress = useRef(false)
 
   const isLoading =
     simulation.status === 'loading'
@@ -74,7 +84,7 @@ export function SimulatorPage() {
   function handleRequestChange(
     nextRequest: SimulationRequest,
   ) {
-    if (requestInProgress.current) {
+    if (controller.current) {
       return
     }
 
@@ -94,7 +104,7 @@ export function SimulatorPage() {
   }
 
   function handleReset() {
-    if (requestInProgress.current) {
+    if (controller.current) {
       return
     }
 
@@ -109,13 +119,14 @@ export function SimulatorPage() {
 
   async function handleSubmit() {
     if (
-      requestInProgress.current ||
+      controller.current ||
       !request.content.trim()
     ) {
       return
     }
 
-    requestInProgress.current = true
+    const active = new AbortController()
+    controller.current = active
 
     const submittedRequest: SimulationRequest = {
       ...request,
@@ -126,25 +137,27 @@ export function SimulatorPage() {
     })
 
     try {
-      const result =
-        await runMockSimulation(
-          submittedRequest,
-        )
+      if (!isDemo && !api) throw new Error('Нет активной сессии')
+      const result = api
+        ? await simulate(api, submittedRequest, active.signal)
+        : await runMockSimulation(submittedRequest)
+      if (active.signal.aborted) return
 
       setSimulation({
         status: 'success',
         result,
       })
     } catch (error: unknown) {
+      if (active.signal.aborted) return
       setSimulation({
         status: 'error',
-        message:
+        message: !isDemo ? simulationError(error) :
           error instanceof Error
             ? error.message
             : 'Произошла неизвестная ошибка проверки.',
       })
     } finally {
-      requestInProgress.current = false
+      controller.current = null
     }
   }
 
@@ -206,14 +219,13 @@ export function SimulatorPage() {
 
         <div className="space-y-1">
           <p className="text-sm font-medium text-amber-400">
-            Демонстрационный режим
+            {isDemo ? 'Демонстрационный режим' : 'Проверка через API без вызова языковой модели'}
           </p>
 
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Реальная проверка безопасности
-            не выполняется. Результаты доступны
-            только для готовых тестовых сценариев.
-            Языковая модель не вызывается.
+            {isDemo
+              ? 'Проверка доступна только для готовых демонстрационных сценариев. Языковая модель не вызывается.'
+              : 'При запуске текст и выбранный источник отправляются на сервер AI Guard. Используйте тестовые данные.'}
           </p>
         </div>
       </div>
@@ -248,8 +260,7 @@ export function SimulatorPage() {
           механизмов безопасности AI Guard.
           Frontend не рассчитывает уровень риска
           и не принимает решения безопасности.
-          Демонстрационные проверки не создают
-          реальные события или согласования.
+          {isDemo && 'Демонстрационные проверки не создают реальные события или согласования.'}
         </p>
       </div>
     </div>

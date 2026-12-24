@@ -1,3 +1,5 @@
+import { useAuth } from '@/features/auth/useAuth'
+import { MAX_CONTENT } from '../simulator.api'
 import type { FormEvent } from 'react'
 
 import {
@@ -45,7 +47,10 @@ export function SimulatorForm({
   onSubmit,
   onReset,
 }: SimulatorFormProps) {
-  const canSubmit =
+  const { isDemo } = useAuth()
+  const length = Array.from(request.content).length
+  const tooLong = length > MAX_CONTENT
+  const canSubmit = !tooLong &&
     request.content.trim().length > 0 &&
     !isLoading
 
@@ -146,15 +151,17 @@ export function SimulatorForm({
             </Label>
 
             <span className="text-xs tabular-nums text-muted-foreground">
-              {request.content.length.toLocaleString(
+              {length.toLocaleString(
                 'ru-RU',
               )}{' '}
-              симв.
+              / {MAX_CONTENT.toLocaleString('ru-RU')} симв.
             </span>
           </div>
 
           <Textarea
             id="simulation-content"
+            aria-invalid={tooLong}
+            aria-describedby="simulation-hint"
             value={request.content}
             onChange={(event) =>
               onChange({
@@ -167,9 +174,10 @@ export function SimulatorForm({
             className="min-h-[220px] resize-y bg-background font-mono text-sm leading-relaxed"
           />
 
-          <p className="text-xs text-muted-foreground">
-            Для демонстрационной проверки используйте
-            готовые тестовые сценарии.
+          <p id="simulation-hint" aria-live="polite" className={tooLong ? 'text-xs text-red-400' : 'text-xs text-muted-foreground'}>
+            {tooLong ? 'Сократите текст до 16 000 символов.' : isDemo
+              ? 'Для демонстрационной проверки используйте готовые тестовые сценарии.'
+              : 'Введите свой пример или выберите готовый сценарий.'}
           </p>
         </div>
 

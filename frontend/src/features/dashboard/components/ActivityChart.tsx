@@ -11,23 +11,23 @@ import {
 } from 'recharts'
 
 import { Card } from '@/components/ui/card'
-import { mockActivity } from '../dashboard.mock'
+import type { mockActivity } from '../dashboard.mock'
 
-export function ActivityChart() {
+export function ActivityChart({ data, demo = false }: { data: typeof mockActivity; demo?: boolean }) {
   return (
     <Card className="min-w-0 gap-0 rounded-xl bg-card p-5 shadow-none">
       <h2 className="text-lg font-semibold">
-        Активность проверок
+        {demo ? 'Активность проверок' : 'Активность сообщений'}
       </h2>
 
       <p className="mt-1 text-sm text-muted-foreground">
-        Количество проверок за последние 7 дней
+        {demo ? 'Количество проверок за последние 7 дней' : 'Сообщения и блокировки по времени UTC'}
       </p>
 
       <div className="mt-6 h-[280px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
-            data={mockActivity}
+            data={data}
             margin={{
               top: 10,
               right: 15,
@@ -71,7 +71,7 @@ export function ActivityChart() {
               tickMargin={12}
             />
 
-            <YAxis
+            <YAxis allowDecimals={false}
               stroke="#94a3b8"
               fontSize={12}
               tickLine={false}
@@ -106,9 +106,10 @@ export function ActivityChart() {
             />
 
             <Area
+              dot={data.length === 1}
               type="monotone"
               dataKey="total"
-              name="Все проверки"
+              name={demo ? 'Все проверки' : 'Все сообщения'}
               stroke="#2dd4bf"
               strokeWidth={2.5}
               fill="url(#activityGradient)"
@@ -116,6 +117,7 @@ export function ActivityChart() {
             />
 
             <Area
+              dot={data.length === 1}
               type="monotone"
               dataKey="blocked"
               name="Блокировки"

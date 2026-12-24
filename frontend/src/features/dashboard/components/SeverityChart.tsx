@@ -1,13 +1,11 @@
 
 import { Card } from '@/components/ui/card'
-import {
-  mockSeverity,
-  mockStats,
-} from '../dashboard.mock'
+import type { mockSeverity } from '../dashboard.mock'
 
 const formatter = new Intl.NumberFormat('ru-RU')
 
-export function SeverityChart() {
+export function SeverityChart({ data, demo = false }: { data: typeof mockSeverity; demo?: boolean }) {
+  const total = data.reduce((sum,row)=>sum+row.value,0)
   return (
     <Card className="min-w-0 gap-0 rounded-xl bg-card p-5 shadow-none">
       <h2 className="text-lg font-semibold">
@@ -15,13 +13,13 @@ export function SeverityChart() {
       </h2>
 
       <p className="mt-1 text-sm text-muted-foreground">
-        Распределение по критичности
+        {demo ? 'Распределение по критичности' : 'Критичность событий безопасности'}
       </p>
 
       <div className="mt-8 flex flex-1 flex-col justify-center gap-7">
-        {mockSeverity.map((item) => {
+        {data.map((item) => {
           const percentage =
-            (item.value / mockStats.total) * 100
+            (item.value / (total || 1)) * 100
 
           return (
             <div key={item.severity}>
@@ -66,7 +64,7 @@ export function SeverityChart() {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}
-                % от всех проверок
+                {demo ? '% от всех проверок' : '% от всех событий'}
               </p>
             </div>
           )

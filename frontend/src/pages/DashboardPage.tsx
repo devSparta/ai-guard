@@ -1,3 +1,5 @@
+import { useAuth } from "@/features/auth/useAuth"
+import { ServerDashboard } from "@/features/dashboard/components/ServerDashboard"
 
 import { StatsCards } from '@/features/dashboard/components/StatsCards'
 import { ActivityChart } from '@/features/dashboard/components/ActivityChart'
@@ -7,10 +9,13 @@ import { RecentEventsTable } from '@/features/dashboard/components/RecentEventsT
 
 import {
   mockStats,
+  mockActivity, mockDecisions, mockSeverity,
   mockRecentEvents,
 } from '@/features/dashboard/dashboard.mock'
 
 export function DashboardPage() {
+  const {api,isDemo,user} = useAuth()
+  if (!isDemo) return api ? <ServerDashboard key={user?.id} api={api}/> : null
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-[1800px] space-y-6 p-6">
@@ -33,11 +38,11 @@ export function DashboardPage() {
 
         <StatsCards stats={mockStats} />
 
-        <ActivityChart />
+        <ActivityChart data={mockActivity} demo />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <DecisionsChart />
-          <SeverityChart />
+          <DecisionsChart data={mockDecisions} demo />
+          <SeverityChart data={mockSeverity} demo />
         </div>
 
         <RecentEventsTable events={mockRecentEvents} />

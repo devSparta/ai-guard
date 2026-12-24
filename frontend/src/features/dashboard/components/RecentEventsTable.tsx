@@ -10,11 +10,12 @@ import { SeverityBadge } from '@/components/security/SeverityBadge'
 import type { DashboardEvent } from '../dashboard.mock'
 
 interface RecentEventsTableProps {
+  utc?: boolean
   events: DashboardEvent[]
 }
 
 export function RecentEventsTable({
-  events,
+  events, utc,
 }: RecentEventsTableProps) {
   return (
     <Card className="min-w-0 gap-0 rounded-xl bg-card p-0 shadow-none">
@@ -46,7 +47,7 @@ export function RecentEventsTable({
           <thead className="border-y border-border bg-muted/30">
             <tr className="text-xs text-muted-foreground">
               <th scope="col" className="px-5 py-3 font-medium">
-                Время
+                {utc ? 'Дата и время UTC' : 'Время'}
               </th>
 
               <th scope="col" className="px-5 py-3 font-medium">
@@ -68,6 +69,7 @@ export function RecentEventsTable({
           </thead>
 
           <tbody>
+            {events.length===0 && <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">За период нет событий</td></tr>}
             {events.map((event) => (
               <tr
                 key={event.id}

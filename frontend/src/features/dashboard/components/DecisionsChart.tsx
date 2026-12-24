@@ -8,14 +8,12 @@ import {
 } from 'recharts'
 
 import { Card } from '@/components/ui/card'
-import {
-  mockDecisions,
-  mockStats,
-} from '../dashboard.mock'
+import type { mockDecisions } from '../dashboard.mock'
 
 const formatter = new Intl.NumberFormat('ru-RU')
 
-export function DecisionsChart() {
+export function DecisionsChart({ data, demo = false }: { data: typeof mockDecisions; demo?: boolean }) {
+  const total = data.reduce((sum,row)=>sum+row.value,0)
   return (
     <Card className="min-w-0 gap-0 rounded-xl bg-card p-5 shadow-none">
       <h2 className="text-lg font-semibold">
@@ -23,14 +21,14 @@ export function DecisionsChart() {
       </h2>
 
       <p className="mt-1 text-sm text-muted-foreground">
-        Распределение результатов проверок
+        {demo ? 'Распределение результатов проверок' : 'Распределение решений по сообщениям'}
       </p>
 
       <div className="relative mt-4 h-[220px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
-              data={mockDecisions}
+              data={data}
               dataKey="value"
               nameKey="name"
               cx="50%"
@@ -41,7 +39,7 @@ export function DecisionsChart() {
               endAngle={-270}
               stroke="none"
             >
-              {mockDecisions.map((item) => (
+              {data.map((item) => (
                 <Cell
                   key={item.decision}
                   fill={item.color}
@@ -65,17 +63,17 @@ export function DecisionsChart() {
 
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-2xl font-semibold tabular-nums">
-            {formatter.format(mockStats.total)}
+            {formatter.format(total)}
           </span>
 
           <span className="mt-1 text-xs text-muted-foreground">
-            Всего проверок
+            {demo ? 'Всего проверок' : 'Всего сообщений'}
           </span>
         </div>
       </div>
 
       <div className="mt-3 space-y-3">
-        {mockDecisions.map((item) => (
+        {data.map((item) => (
           <div
             key={item.decision}
             className="flex items-center gap-3 text-sm"
@@ -95,7 +93,7 @@ export function DecisionsChart() {
 
             <span className="w-16 text-right text-xs tabular-nums text-muted-foreground">
               {(
-                (item.value / mockStats.total) *
+                (item.value / (total || 1)) *
                 100
               ).toLocaleString('ru-RU', {
                 maximumFractionDigits: 2,

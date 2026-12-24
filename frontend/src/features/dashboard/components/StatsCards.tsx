@@ -12,12 +12,13 @@ import { Card } from '@/components/ui/card'
 import type { DashboardStats } from '../dashboard.mock'
 
 interface StatsCardsProps {
+  messages?: boolean
   stats: DashboardStats
 }
 
 const numberFormatter = new Intl.NumberFormat('ru-RU')
 
-export function StatsCards({ stats }: StatsCardsProps) {
+export function StatsCards({ stats, messages }: StatsCardsProps) {
   const blockedRate =
     stats.total > 0
       ? (stats.blocked / stats.total) * 100
@@ -25,7 +26,7 @@ export function StatsCards({ stats }: StatsCardsProps) {
 
   const cards = [
     {
-      title: 'Всего проверок',
+      title: messages ? 'Всего сообщений' : 'Всего проверок',
       value: numberFormatter.format(stats.total),
       description: 'Обработано системой',
       icon: Activity,
@@ -65,7 +66,7 @@ export function StatsCards({ stats }: StatsCardsProps) {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })}%`,
-      description: 'От общего числа проверок',
+      description: messages ? 'От всех сообщений' : 'От общего числа проверок',
       icon: Percent,
       color: '#f87171',
     },
